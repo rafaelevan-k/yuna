@@ -59,9 +59,10 @@ def test_coding_mode_gets_project_context(project, monkeypatch):
     seen = {}
 
     def fake(provider, model, system, messages, mode):
-        seen["system"] = system
+        seen["messages"] = messages
         yield "ok"
 
     monkeypatch.setattr(orchestrator, "stream_reply", fake)
     "".join(orchestrator.chat_stream("jelaskan UserController store", "coding", "s"))
-    assert "KONTEKS PROJECT" in seen["system"] and "UserController.php (baris 1-6)" in seen["system"]
+    last = seen["messages"][-1]["content"]
+    assert "Potongan kode project" in last and "UserController.php (baris 1-6)" in last

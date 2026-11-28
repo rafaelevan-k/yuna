@@ -42,6 +42,7 @@ class ModelSettings(BaseModel):
 class ProviderSettings(BaseModel):
     api_key: str | None = Field(None, max_length=500)
     base_url: str | None = Field(None, max_length=300)
+    context_tokens: int | None = Field(None, ge=0, le=2_000_000)
 
 
 class TTSSettings(BaseModel):
@@ -54,6 +55,7 @@ class SettingsPatch(BaseModel):
     providers: dict[str, ProviderSettings] = Field(default_factory=dict, max_length=20)
     clear_keys: list[str] = Field(default_factory=list, max_length=20)
     tts: TTSSettings | None = None
+    auto_compact: bool | None = None
 
 
 # ---------------------------------------------------------------- tts

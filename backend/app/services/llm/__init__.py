@@ -1,3 +1,3 @@
-from app.services.llm.providers import ProviderError, stream_reply
+from app.services.llm.providers import ProviderError, complete, stream_reply
 
-__all__ = ["ProviderError", "stream_reply"]
+__all__ = ["ProviderError", "complete", "stream_reply"]

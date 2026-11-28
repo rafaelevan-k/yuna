@@ -24,6 +24,15 @@ def data_dir(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     get_settings.cache_clear()
     get_settings().ensure_dirs()
+    from app.services.chat import orchestrator
+
+    orchestrator._active_files.clear()
+    orchestrator._busy_sessions.clear()
+    # Auto compact tidak boleh memanggil model sungguhan di test (lihat test_compaction.py)
+    from app.services.chat import compaction
+
+    monkeypatch.setattr(compaction, "run_in_background", lambda fn: None)
+    compaction._compacting.clear()
     yield tmp_path / "data"
     get_settings.cache_clear()
 

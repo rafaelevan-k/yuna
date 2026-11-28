@@ -18,6 +18,7 @@ const panel = ref(null);
 
 const form = reactive({
   model: { provider: "", model: "" },
+  auto_compact: true,
   tts: { engine: "", voice: "" },
 });
 const edits = reactive({}); // { [providerId]: { api_key, base_url, clear } }
@@ -32,10 +33,11 @@ const current = computed(() => providers.value[configuring.value]);
 function applyServer(data) {
   setSettings(data);
   form.model = { ...data.model };
+  form.auto_compact = data.auto_compact;
   form.tts = { ...data.tts };
   for (const id of Object.keys(edits)) delete edits[id];
   for (const [id, p] of Object.entries(data.providers)) {
-    edits[id] = { api_key: "", base_url: p.base_url || "", clear: false };
+    edits[id] = { api_key: "", base_url: p.base_url || "", context_tokens: p.context_tokens || "", clear: false };
   }
 }
 
@@ -96,12 +98,15 @@ async function save() {
       const patch = {};
       if (e.api_key.trim()) patch.api_key = e.api_key.trim();
       if ((e.base_url || "") !== (providers.value[id].base_url || "")) patch.base_url = e.base_url.trim();
+      const ctx = Number(e.context_tokens) || 0;
+      if (ctx !== (providers.value[id].context_tokens || 0)) patch.context_tokens = ctx;
       if (Object.keys(patch).length) providerPatch[id] = patch;
       if (e.clear) clear.push(id);
     }
     applyServer(
       await saveSettings({
         model: form.model,
+        auto_compact: form.auto_compact,
         tts: form.tts,
         providers: providerPatch,
         clear_keys: clear,
@@ -206,6 +211,21 @@ const ease = [0.22, 1, 0.36, 1];
             <datalist v-for="id in providerIds" :id="`models-${id}`" :key="id">
               <option v-for="model in providers[id].models" :key="model" :value="model" />
             </datalist>
+
+            <label class="mt-5 flex cursor-pointer items-start justify-between gap-4">
+              <span>
+                <span class="block text-[14px]">Ringkas percakapan panjang otomatis</span>
+                <span class="mt-0.5 block text-[12.5px] text-muted">
+                  Pesan lama dirangkum supaya hemat token. Tiga giliran terakhir selalu dikirim utuh, dan semua pesan
+                  tetap tampil di layar.
+                </span>
+              </span>
+              <input v-model="form.auto_compact" type="checkbox" role="switch" class="peer sr-only" />
+              <span
+                class="accent-transition relative mt-0.5 h-6 w-10 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:shadow-sm after:transition-transform peer-checked:after:translate-x-4"
+                aria-hidden="true"
+              />
+            </label>
           </section>
 
           <!-- Provider -->
@@ -250,6 +270,22 @@ const ease = [0.22, 1, 0.36, 1];
                   />
                   <span class="text-[12px] text-muted">
                     Kosongkan untuk memakai alamat bawaan. Harus https, kecuali localhost.
+                  </span>
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-[13px]">Batas konteks (token)</span>
+                  <input
+                    v-model.number="edits[configuring].context_tokens"
+                    type="number"
+                    min="0"
+                    step="1024"
+                    inputmode="numeric"
+                    :placeholder="current.default_context_tokens.toLocaleString('id-ID')"
+                    class="field"
+                  />
+                  <span class="text-[12px] text-muted">
+                    Ukuran konteks model yang kamu pakai. Riwayat dan file dipangkas supaya muat. Kosongkan untuk
+                    memakai bawaan.
                   </span>
                 </label>
               </template>

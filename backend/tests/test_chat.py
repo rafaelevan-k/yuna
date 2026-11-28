@@ -68,7 +68,8 @@ def test_history_and_web_context_reach_model(fake_llm):
 
     last = fake_llm[-1]
     assert [m["content"] for m in last["messages"]][:2] == ["namaku Revs", "Halo Revs!"]
-    assert "HASIL PENCARIAN WEB" in last["system"]
+    assert "Hasil pencarian web" in last["messages"][-1]["content"]
+    assert last["messages"][-1]["content"].endswith("berita terbaru hari ini?")
     assert "[INST]" not in last["system"]
     assert (last["provider"], last["model"]) == ("anthropic", "claude-opus-5-5")
 
@@ -76,9 +77,9 @@ def test_history_and_web_context_reach_model(fake_llm):
 def test_requested_file_is_attached_only_when_asked(fake_llm, uploads):
     uploads("catatan.txt", b"rahasia isi catatan")
     run("halo")
-    assert "rahasia isi catatan" not in fake_llm[-1]["system"]
+    assert "rahasia isi catatan" not in fake_llm[-1]["messages"][-1]["content"]
     run("jelaskan isi catatan.txt")
-    assert "rahasia isi catatan" in fake_llm[-1]["system"]
+    assert "rahasia isi catatan" in fake_llm[-1]["messages"][-1]["content"]
 
 
 def test_provider_error_is_shown_but_not_stored(monkeypatch):

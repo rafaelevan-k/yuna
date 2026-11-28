@@ -19,15 +19,24 @@ from app.services.tts.engines import DEFAULT_TTS, TTS_ENGINES
 DEFAULTS = {
     # Satu model untuk semua mode (chat & coding)
     "model": {"provider": "anthropic", "model": PRESETS["anthropic"]["default_model"]},
-    "providers": {},  # {provider_id: {"api_key": "...", "base_url": "..."}}
+    "providers": {},  # {provider_id: {"api_key": "...", "base_url": "...", "context_tokens": 0}}
     "tts": dict(DEFAULT_TTS),  # {"engine": "edge", "voice": "id-ID-GadisNeural"}
+    "auto_compact": True,  # ringkas riwayat panjang otomatis
 }
 
 _lock = threading.Lock()
 
 
+MIN_CONTEXT_TOKENS = 2_048
+MAX_CONTEXT_TOKENS = 2_000_000
+
+
 class SettingsError(ValueError):
     pass
+
+
+def _empty_provider() -> dict:
+    return {"api_key": "", "base_url": "", "context_tokens": 0}
 
 
 # ---------------------------------------------------------------- load/save
@@ -51,11 +60,14 @@ def _load() -> dict:
             data["providers"][pid] = {
                 "api_key": cfg.get("api_key", "") or "",
                 "base_url": cfg.get("base_url", "") or "",
+                "context_tokens": int(cfg.get("context_tokens") or 0),  # 0 = pakai default preset
             }
     # Migrasi format lama: {"keys": {"anthropic": "...", "openai": "..."}}
     for pid, key in (saved.get("keys") or {}).items():
         if pid in PRESETS and key and not data["providers"].get(pid, {}).get("api_key"):
-            data["providers"].setdefault(pid, {"api_key": "", "base_url": ""})["api_key"] = key
+            data["providers"].setdefault(pid, _empty_provider())["api_key"] = key
+    if isinstance(saved.get("auto_compact"), bool):
+        data["auto_compact"] = saved["auto_compact"]
     tts = saved.get("tts") or {}
     if tts.get("engine") in TTS_ENGINES:
         data["tts"]["engine"] = tts["engine"]
@@ -68,7 +80,7 @@ def _save(data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({k: data[k] for k in ("model", "providers", "tts")}, f, indent=2)
+        json.dump({k: data[k] for k in ("model", "providers", "tts", "auto_compact")}, f, indent=2)
     os.replace(tmp, path)
 
 
@@ -95,7 +107,7 @@ def validate_base_url(url: str) -> str:
 
 # ---------------------------------------------------------------- getters
 def get_provider_config(provider: str) -> dict:
-    """{'kind', 'api_key', 'base_url', 'label', 'needs_key'} siap pakai."""
+    """{'kind', 'api_key', 'base_url', 'label', 'needs_key', 'context_tokens', 'stream_usage'} siap pakai."""
     if provider not in PRESETS:
         raise SettingsError(f"Provider '{provider}' tidak dikenal.")
     preset = PRESETS[provider]
@@ -107,11 +119,17 @@ def get_provider_config(provider: str) -> dict:
         "needs_key": preset["needs_key"],
         "api_key": saved.get("api_key") or env_key,
         "base_url": saved.get("base_url") or preset["base_url"],
+        "context_tokens": saved.get("context_tokens") or preset["context_tokens"],
+        "stream_usage": preset.get("stream_usage", False),
     }
 
 
 def get_api_key(provider: str) -> str:
     return get_provider_config(provider)["api_key"]
+
+
+def is_auto_compact() -> bool:
+    return bool(_load()["auto_compact"])
 
 
 def get_tts_config() -> dict:
@@ -146,6 +164,8 @@ def public_settings() -> dict:
             "default_model": preset["default_model"],
             "default_base_url": preset["base_url"],
             "base_url": saved.get("base_url", ""),  # kosong = pakai default
+            "default_context_tokens": preset["context_tokens"],
+            "context_tokens": saved.get("context_tokens") or 0,  # 0 = pakai default
             "key_configured": bool(key),
             "key_source": "saved" if saved.get("api_key") else ("env" if env else None),
             "key_masked": _mask(key),
@@ -157,6 +177,7 @@ def public_settings() -> dict:
     }
     return {
         "model": data["model"],
+        "auto_compact": data["auto_compact"],
         "providers": providers,
         "tts": data["tts"],
         "tts_engines": tts_engines,
@@ -178,13 +199,20 @@ def update_settings(patch: dict) -> dict:
         for pid, cfg in (patch.get("providers") or {}).items():
             if pid not in PRESETS:
                 raise SettingsError(f"Provider '{pid}' tidak dikenal.")
-            entry = data["providers"].setdefault(pid, {"api_key": "", "base_url": ""})
+            entry = data["providers"].setdefault(pid, _empty_provider())
             key = cfg.get("api_key")
             if isinstance(key, str) and key.strip():
                 entry["api_key"] = key.strip()
             if "base_url" in cfg and cfg["base_url"] is not None:
                 url = cfg["base_url"].strip()
                 entry["base_url"] = validate_base_url(url) if url else ""
+            if "context_tokens" in cfg and cfg["context_tokens"] is not None:
+                n = int(cfg["context_tokens"])
+                if n and not MIN_CONTEXT_TOKENS <= n <= MAX_CONTEXT_TOKENS:
+                    raise SettingsError(
+                        f"Batas konteks harus antara {MIN_CONTEXT_TOKENS:,} dan {MAX_CONTEXT_TOKENS:,} token."
+                    )
+                entry["context_tokens"] = n  # 0 = kembali ke default
 
         for pid in patch.get("clear_keys") or []:
             if pid in data["providers"]:
@@ -197,6 +225,9 @@ def update_settings(patch: dict) -> dict:
             data["model"]["provider"] = m["provider"]
         if isinstance(m.get("model"), str) and m["model"].strip():
             data["model"]["model"] = m["model"].strip()
+
+        if isinstance(patch.get("auto_compact"), bool):
+            data["auto_compact"] = patch["auto_compact"]
 
         tts = patch.get("tts") or {}
         if tts.get("engine"):

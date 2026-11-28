@@ -9,17 +9,34 @@ Format pesan internal (netral):
 
 stream_reply(...) menghasilkan potongan teks. Error dilempar sebagai
 ProviderError dengan pesan yang ramah untuk ditampilkan ke user.
+
+Caching: system prompt dibuat stabil oleh pemanggil dan konteks per giliran
+ada di pesan user terakhir, jadi awalan (system + riwayat) bisa dibaca dari
+cache. Anthropic memakai breakpoint eksplisit; OpenAI/DeepSeek meng-cache
+awalan yang sama secara otomatis.
 """
+import logging
 from typing import Generator, Iterable
 
 from app.core.config import get_settings
 from app.services.settings_store import SettingsError, get_provider_config
 
+logger = logging.getLogger("yuna.usage")
 
+CACHE = {"type": "ephemeral"}
 
 
 class ProviderError(Exception):
     pass
+
+
+def _retry_hint(error) -> str:
+    """'Coba lagi dalam 20 detik.' dari header retry-after, kalau ada."""
+    try:
+        seconds = int(float(error.response.headers.get("retry-after")))
+        return f" Coba lagi dalam {seconds} detik."
+    except (AttributeError, TypeError, ValueError):
+        return " Coba lagi sebentar lagi."
 
 
 # ======================================================================
@@ -34,18 +51,33 @@ ANTHROPIC_FALLBACK_MODELS = {
 
 def _anthropic_messages(messages: list[dict]) -> list[dict]:
     out = []
-    for m in messages:
-        images = m.get("images") or []
-        if images and m["role"] == "user":
-            content = [
-                {"type": "image", "source": {"type": "base64", "media_type": img["media_type"], "data": img["data"]}}
-                for img in images
-            ]
-            content.append({"type": "text", "text": m["content"]})
-        else:
-            content = m["content"]
-        out.append({"role": m["role"], "content": content})
+    for i, m in enumerate(messages):
+        blocks = [
+            {"type": "image", "source": {"type": "base64", "media_type": img["media_type"], "data": img["data"]}}
+            for img in (m.get("images") or [])
+            if m["role"] == "user"
+        ]
+        text = {"type": "text", "text": m["content"]}
+        # Breakpoint cache di pesan riwayat terakhir (sebelum pesan baru): awalan
+        # sampai titik ini akan sama persis di giliran berikutnya.
+        if i == len(messages) - 2:
+            text["cache_control"] = CACHE
+        blocks.append(text)
+        out.append({"role": m["role"], "content": blocks})
     return out
+
+
+def _log_anthropic_usage(model: str, usage) -> None:
+    if usage is None:
+        return
+    logger.info(
+        "%s input=%s cache_read=%s cache_write=%s output=%s",
+        model,
+        usage.input_tokens,
+        getattr(usage, "cache_read_input_tokens", 0) or 0,
+        getattr(usage, "cache_creation_input_tokens", 0) or 0,
+        usage.output_tokens,
+    )
 
 
 def _stream_anthropic(cfg: dict, model: str, system: str, messages: list[dict], mode: str) -> Iterable[str]:
@@ -61,7 +93,8 @@ def _stream_anthropic(cfg: dict, model: str, system: str, messages: list[dict], 
     params = dict(
         model=model,
         max_tokens=64000 if mode == "coding" else 16000,
-        system=system,
+        # System stabil → breakpoint cache pertama
+        system=[{"type": "text", "text": system, "cache_control": CACHE}],
         messages=_anthropic_messages(messages),
         # Chat santai cukup effort rendah; coding butuh mikir lebih dalam.
         output_config={"effort": "high" if mode == "coding" else "low"},
@@ -76,6 +109,7 @@ def _stream_anthropic(cfg: dict, model: str, system: str, messages: list[dict], 
             for text in stream.text_stream:
                 yield text
             final = stream.get_final_message()
+        _log_anthropic_usage(model, final.usage)
         if final.stop_reason == "refusal":
             yield "\n\n_(Maaf Revs, permintaan ini ditolak oleh model.)_"
         elif final.stop_reason == "max_tokens":
@@ -86,8 +120,8 @@ def _stream_anthropic(cfg: dict, model: str, system: str, messages: list[dict], 
         raise ProviderError("API key Anthropic tidak punya akses ke model ini.")
     except anthropic.NotFoundError:
         raise ProviderError(f"Model Anthropic '{model}' tidak ditemukan.")
-    except anthropic.RateLimitError:
-        raise ProviderError("Kena rate limit Anthropic. Coba lagi sebentar lagi.")
+    except anthropic.RateLimitError as e:
+        raise ProviderError("Kena rate limit Anthropic." + _retry_hint(e))
     except anthropic.BadRequestError as e:
         raise ProviderError(f"Request ke Anthropic ditolak: {e.message}")
     except anthropic.APIStatusError as e:
@@ -114,6 +148,16 @@ def _openai_messages(system: str, messages: list[dict]) -> list[dict]:
     return out
 
 
+def _log_openai_usage(model: str, usage) -> None:
+    details = getattr(usage, "prompt_tokens_details", None)
+    cached = getattr(details, "cached_tokens", None)
+    if cached is None:  # DeepSeek melaporkan cache dengan nama field sendiri
+        cached = (getattr(usage, "model_extra", None) or {}).get("prompt_cache_hit_tokens", 0)
+    logger.info(
+        "%s input=%s cache_read=%s output=%s", model, usage.prompt_tokens, cached or 0, usage.completion_tokens
+    )
+
+
 def _stream_openai_compatible(cfg: dict, model: str, system: str, messages: list[dict], mode: str) -> Iterable[str]:
     """OpenAI dan semua layanan yang meniru API-nya (DeepSeek, Groq, Ollama, dll)."""
     import openai
@@ -129,13 +173,14 @@ def _stream_openai_compatible(cfg: dict, model: str, system: str, messages: list
         base_url=cfg["base_url"],
         timeout=get_settings().request_timeout_s,
     )
+    params = dict(model=model, messages=_openai_messages(system, messages), stream=True)
+    if cfg.get("stream_usage"):
+        params["stream_options"] = {"include_usage": True}
     try:
-        stream = client.chat.completions.create(
-            model=model,
-            messages=_openai_messages(system, messages),
-            stream=True,
-        )
+        stream = client.chat.completions.create(**params)
         for chunk in stream:
+            if chunk.usage:
+                _log_openai_usage(model, chunk.usage)
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta
@@ -147,8 +192,8 @@ def _stream_openai_compatible(cfg: dict, model: str, system: str, messages: list
         raise ProviderError(f"API key {name} tidak punya akses ke model ini.")
     except openai.NotFoundError:
         raise ProviderError(f"Model '{model}' tidak ditemukan di {name} (atau Base URL salah).")
-    except openai.RateLimitError:
-        raise ProviderError(f"Kena rate limit / kuota {name} habis. Coba lagi nanti.")
+    except openai.RateLimitError as e:
+        raise ProviderError(f"Kena rate limit / kuota {name} habis." + _retry_hint(e))
     except openai.BadRequestError as e:
         hint = " Model ini mungkin tidak mendukung gambar." if any(m.get("images") for m in messages) else ""
         raise ProviderError(f"Request ke {name} ditolak: {e.message}.{hint}")
@@ -171,3 +216,50 @@ def stream_reply(provider: str, model: str, system: str, messages: list[dict], m
         yield from _stream_openai_compatible(cfg, model, system, messages, mode)
     else:
         raise ProviderError(f"Jenis provider '{cfg['kind']}' tidak didukung.")
+
+
+# ======================================================================
+# Panggilan non-streaming (dipakai auto compact)
+# ======================================================================
+def complete(provider: str, model: str, system: str, prompt: str, max_tokens: int = 4000) -> str:
+    """Satu jawaban utuh (tanpa streaming). Error dilempar sebagai ProviderError."""
+    try:
+        cfg = get_provider_config(provider)
+    except SettingsError as e:
+        raise ProviderError(str(e))
+    if cfg["needs_key"] and not cfg["api_key"]:
+        raise ProviderError(f"API key {cfg['label']} belum diisi.")
+    timeout = get_settings().request_timeout_s
+
+    if cfg["kind"] == "anthropic":
+        import anthropic
+
+        client = anthropic.Anthropic(api_key=cfg["api_key"], base_url=cfg["base_url"] or None, timeout=timeout)
+        try:
+            msg = client.messages.create(
+                model=model,
+                max_tokens=max_tokens,
+                system=system,
+                messages=[{"role": "user", "content": prompt}],
+                output_config={"effort": "low"},  # merangkum tidak butuh mikir dalam
+            )
+        except anthropic.APIError as e:
+            raise ProviderError(f"Gagal memanggil Anthropic: {e}") from e
+        _log_anthropic_usage(f"{model} (compact)", msg.usage)
+        if msg.stop_reason == "refusal":
+            raise ProviderError("Model menolak membuat ringkasan.")
+        return "".join(b.text for b in msg.content if b.type == "text").strip()
+
+    import openai
+
+    client = openai.OpenAI(api_key=cfg["api_key"] or "not-needed", base_url=cfg["base_url"], timeout=timeout)
+    try:
+        res = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+        )
+    except openai.APIError as e:
+        raise ProviderError(f"Gagal memanggil {cfg['label']}: {e}") from e
+    if res.usage:
+        _log_openai_usage(f"{model} (compact)", res.usage)
+    return (res.choices[0].message.content or "").strip()

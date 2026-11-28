@@ -34,7 +34,12 @@ class Settings(BaseSettings):
     allowed_origins: str = ""
 
     max_upload_mb: int = 20
-    history_limit: int = 20
+    history_limit: int = 50  # maksimal pesan riwayat yang diambil dari DB
+    # Batas token riwayat per request (pengendali biaya). Tetap dibatasi juga oleh
+    # batas konteks model; mana yang lebih kecil yang dipakai.
+    history_token_budget: int = 60_000
+    # Auto compact: ringkas riwayat lama kalau yang belum diringkas melebihi ini
+    compact_trigger_tokens: int = 24_000
     request_timeout_s: int = 300
 
     # ---- turunan ----
