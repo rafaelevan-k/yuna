@@ -37,3 +37,28 @@ def test_invalid_key_against_real_api(provider, model, msg):
     store.update_settings({"providers": {provider: {"api_key": "sk-invalid-test-key-000"}}})
     with pytest.raises(ProviderError, match=msg):
         collect(provider, model)
+
+
+def test_deepseek_thinking_disabled_only_in_chat(monkeypatch):
+    import openai
+
+    sent = []
+
+    class FakeCompletions:
+        def create(self, **kwargs):
+            sent.append(kwargs)
+            return iter(())
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.chat = type("Chat", (), {"completions": FakeCompletions()})()
+
+    monkeypatch.setattr(openai, "OpenAI", FakeClient)
+    store.update_settings({"providers": {"deepseek": {"api_key": "sk-test-1234567890"}}})
+    for mode in ("chat", "coding"):
+        list(stream_reply("deepseek", "deepseek-flash", "sys", HELLO, mode))
+
+    chat, coding = sent
+    assert chat["extra_body"] == {"thinking": {"type": "disabled"}}
+    assert "extra_body" not in coding
+    assert chat["stream_options"] == {"include_usage": True}

@@ -41,6 +41,9 @@ PRESETS: dict[str, dict] = {
         "models": ["deepseek-flash", "deepseek-v4-pro"],
         "context_tokens": 1_000_000,
         "stream_usage": True,  # kirim stream_options.include_usage
+        # DeepSeek "berpikir" secara default dan token pikirannya ditagih sebagai output.
+        # Untuk ngobrol santai tidak perlu; mode coding tetap berpikir.
+        "extra_body": {"chat": {"thinking": {"type": "disabled"}}},
         "needs_key": True,
         "env_key": "DEEPSEEK_API_KEY",
     },

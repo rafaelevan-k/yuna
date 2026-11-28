@@ -121,6 +121,7 @@ def get_provider_config(provider: str) -> dict:
         "base_url": saved.get("base_url") or preset["base_url"],
         "context_tokens": saved.get("context_tokens") or preset["context_tokens"],
         "stream_usage": preset.get("stream_usage", False),
+        "extra_body": preset.get("extra_body", {}),
     }
 
 

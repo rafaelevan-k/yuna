@@ -153,8 +153,10 @@ def _log_openai_usage(model: str, usage) -> None:
     cached = getattr(details, "cached_tokens", None)
     if cached is None:  # DeepSeek melaporkan cache dengan nama field sendiri
         cached = (getattr(usage, "model_extra", None) or {}).get("prompt_cache_hit_tokens", 0)
+    reasoning = getattr(getattr(usage, "completion_tokens_details", None), "reasoning_tokens", None) or 0
     logger.info(
-        "%s input=%s cache_read=%s output=%s", model, usage.prompt_tokens, cached or 0, usage.completion_tokens
+        "%s input=%s cache_read=%s output=%s (reasoning=%s)",
+        model, usage.prompt_tokens, cached or 0, usage.completion_tokens, reasoning,
     )
 
 
@@ -176,6 +178,8 @@ def _stream_openai_compatible(cfg: dict, model: str, system: str, messages: list
     params = dict(model=model, messages=_openai_messages(system, messages), stream=True)
     if cfg.get("stream_usage"):
         params["stream_options"] = {"include_usage": True}
+    if extra := (cfg.get("extra_body") or {}).get(mode):
+        params["extra_body"] = extra  # parameter khusus provider, mis. thinking DeepSeek
     try:
         stream = client.chat.completions.create(**params)
         for chunk in stream:
