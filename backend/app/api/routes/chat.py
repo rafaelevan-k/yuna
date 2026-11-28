@@ -1,10 +1,15 @@
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 
-from app.schemas import ChatRequest
+from app.schemas import SESSION_ID, ChatRequest, HistoryResponse
+from app.services import memory
 from app.services.chat.orchestrator import chat_stream
 
 router = APIRouter(prefix="/chat", tags=["chat"])
+
+SessionId = Annotated[str, Query(max_length=100, pattern=SESSION_ID)]
 
 
 @router.post("/stream")
@@ -15,3 +20,14 @@ def stream(req: ChatRequest) -> StreamingResponse:
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+@router.get("/history", response_model=HistoryResponse)
+def history(session_id: SessionId, limit: Annotated[int, Query(ge=1, le=500)] = 200):
+    """Riwayat percakapan satu sesi, untuk ditampilkan lagi setelah halaman di-refresh."""
+    return {"messages": memory.list_messages(session_id, limit)}
+
+
+@router.delete("/history", status_code=204)
+def clear_history(session_id: SessionId) -> None:
+    memory.clear_session(session_id)

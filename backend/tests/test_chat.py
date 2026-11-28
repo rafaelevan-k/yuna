@@ -88,7 +88,7 @@ def test_provider_error_is_shown_but_not_stored(monkeypatch):
 
     monkeypatch.setattr(orchestrator, "stream_reply", failing)
     out = run("tes")
-    assert "API key Anthropic belum diisi" in out
+    assert "event: error\ndata: API key Anthropic belum diisi." in out
     assert memory.get_history("s1") == []
 
 
@@ -100,3 +100,27 @@ def test_list_files_answered_directly(fake_llm, uploads):
 
 def test_sse_escapes_newlines():
     assert orchestrator.sse("a\nb") == "data: a\ndata: b\n\n"
+
+
+def test_stopped_stream_is_not_stored(fake_llm):
+    gen = orchestrator.chat_stream("cerita panjang dong", "chat", "s1")
+    next(gen)  # ": connected"
+    next(gen)  # chunk pertama
+    gen.close()  # user menekan stop / koneksi putus
+    assert memory.get_history("s1") == []
+
+
+# ------------------------------------------------------------------ history API
+def test_history_endpoint_roundtrip(client, fake_llm):
+    run("namaku Revs", sid="abc-1")
+    r = client.get("/api/chat/history", params={"session_id": "abc-1"})
+    msgs = r.json()["messages"]
+    assert [(m["role"], m["content"]) for m in msgs] == [("user", "namaku Revs"), ("assistant", "Halo Revs!")]
+    assert all(m["timestamp"] for m in msgs)
+
+    assert client.delete("/api/chat/history", params={"session_id": "abc-1"}).status_code == 204
+    assert client.get("/api/chat/history", params={"session_id": "abc-1"}).json() == {"messages": []}
+
+
+def test_history_validates_session_id(client):
+    assert client.get("/api/chat/history", params={"session_id": "../x"}).status_code == 422

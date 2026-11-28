@@ -10,7 +10,7 @@ import { useSettings } from "@/composables/useSettings";
 import { useSpeech } from "@/composables/useSpeech";
 
 const mode = ref("chat");
-const { messages, isStreaming, send, stop } = useChat(mode);
+const { messages, isStreaming, send, retry, stop, newChat, loadHistory } = useChat(mode);
 const { panelOpen, loadSettings, isProviderReady, modelFor, settings } = useSettings();
 const { speakingId, error: speechError, speak } = useSpeech();
 
@@ -18,6 +18,7 @@ const chatModel = modelFor("chat");
 const codingModel = modelFor("coding");
 
 onMounted(async () => {
+  loadHistory();
   const s = await loadSettings();
   // Provider mode chat belum siap (belum ada key) → langsung buka pengaturan
   if (s && !isProviderReady(s.chat.provider)) panelOpen.value = true;
@@ -45,6 +46,7 @@ watch(
         v-model:mode="mode"
         :active-model="settings ? (mode === 'chat' ? chatModel : codingModel) : ''"
         @open-settings="panelOpen = true"
+        @new-chat="newChat"
       />
 
       <main ref="scroller" class="flex-1 overflow-y-auto space-y-8 mb-6 px-2 py-4 chat-scroll-area" aria-live="polite">
@@ -55,6 +57,7 @@ watch(
           :message="m"
           :speaking="speakingId === m.id"
           @speak="speak(m.id, m.text)"
+          @retry="retry(m.id)"
         />
       </main>
 

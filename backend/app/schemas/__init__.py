@@ -4,13 +4,24 @@ from typing import Literal
 from pydantic import BaseModel, Field
 
 PROVIDER_ID = r"^[a-z0-9_]{1,40}$"
+SESSION_ID = r"^[A-Za-z0-9_\-]+$"
 
 
 # ---------------------------------------------------------------- chat
 class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=8000)
     mode: Literal["chat", "coding"] = "chat"
-    session_id: str = Field("default", max_length=100, pattern=r"^[A-Za-z0-9_\-]+$")
+    session_id: str = Field("default", max_length=100, pattern=SESSION_ID)
+
+
+class HistoryMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str
+    timestamp: str
+
+
+class HistoryResponse(BaseModel):
+    messages: list[HistoryMessage]
 
 
 # ---------------------------------------------------------------- files

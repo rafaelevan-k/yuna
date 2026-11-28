@@ -22,8 +22,10 @@ logger = logging.getLogger(__name__)
 END_EVENT = "event: end\ndata: [DONE]\n\n"
 
 
-def sse(text: str) -> str:
-    return "data: " + text.replace("\n", "\ndata: ") + "\n\n"
+def sse(text: str, event: str | None = None) -> str:
+    """Satu event SSE. event=None → "message" (potongan jawaban), "error" → pesan gagal."""
+    head = f"event: {event}\n" if event else ""
+    return head + "data: " + text.replace("\n", "\ndata: ") + "\n\n"
 
 
 def build_messages(history: list[dict], message: str, images: list[dict]) -> list[dict]:
@@ -86,12 +88,12 @@ def chat_stream(message: str, mode: str, session_id: str) -> Iterator[str]:
             full_reply += chunk
             yield sse(chunk)
     except ProviderError as e:
-        yield sse(f"⚠️ {e}")
+        yield sse(str(e), event="error")
         yield END_EVENT
         return  # error tidak disimpan ke riwayat
     except Exception as e:
         logger.exception("Error tak terduga saat streaming")
-        yield sse(f"⚠️ Terjadi error: {e}")
+        yield sse(f"Terjadi error: {e}", event="error")
         yield END_EVENT
         return
 

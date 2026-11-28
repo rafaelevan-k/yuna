@@ -6,7 +6,7 @@ const props = defineProps({
   message: { type: Object, required: true },
   speaking: { type: Boolean, default: false },
 });
-const emit = defineEmits(["speak"]);
+const emit = defineEmits(["speak", "retry"]);
 
 const isUser = computed(() => props.message.role === "user");
 const html = computed(() => (isUser.value ? "" : renderMarkdown(props.message.text)));
@@ -33,7 +33,14 @@ const html = computed(() => (isUser.value ? "" : renderMarkdown(props.message.te
         <span>•</span>
         <span>{{ message.time }}</span>
         <button
-          v-if="!isUser && !message.streaming && message.text"
+          v-if="message.failed && !message.streaming"
+          class="ml-2 normal-case tracking-normal text-blue-500 hover:underline"
+          @click="emit('retry')"
+        >
+          ↻ Coba lagi
+        </button>
+        <button
+          v-else-if="!isUser && !message.streaming && message.text"
           class="ml-2 hover:text-blue-500 transition-colors"
           :title="speaking ? 'Hentikan suara' : 'Dengarkan suara'"
           :aria-label="speaking ? 'Hentikan suara' : 'Dengarkan suara'"

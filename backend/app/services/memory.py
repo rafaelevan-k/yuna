@@ -43,6 +43,16 @@ def get_history(session_id: str, limit: int = 20) -> list[dict[str, str]]:
     return [{"role": r, "content": c} for r, c in reversed(rows)]
 
 
+def list_messages(session_id: str, limit: int = 200) -> list[dict[str, str]]:
+    """Seperti get_history, tapi dengan timestamp (untuk ditampilkan di UI)."""
+    with closing(_connect()) as conn:
+        rows = conn.execute(
+            "SELECT role, content, timestamp FROM session_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            (session_id, limit),
+        ).fetchall()
+    return [{"role": r, "content": c, "timestamp": t} for r, c, t in reversed(rows)]
+
+
 def clear_session(session_id: str) -> None:
     with closing(_connect()) as conn, conn:
         conn.execute("DELETE FROM session_messages WHERE session_id = ?", (session_id,))

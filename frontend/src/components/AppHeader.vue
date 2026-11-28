@@ -3,7 +3,7 @@ import { useTheme } from "@/composables/useTheme";
 
 defineProps({ activeModel: { type: String, default: "" } });
 const mode = defineModel("mode", { type: String, required: true });
-const emit = defineEmits(["open-settings"]);
+const emit = defineEmits(["open-settings", "new-chat"]);
 
 const { isDark, toggleTheme } = useTheme();
 const MODES = [
@@ -45,6 +45,14 @@ const MODES = [
         </button>
       </div>
 
+      <button
+        class="icon-btn p-2 rounded-xl text-xl"
+        title="Chat baru"
+        aria-label="Chat baru"
+        @click="emit('new-chat')"
+      >
+        ➕
+      </button>
       <button
         class="icon-btn p-2 rounded-xl text-xl"
         title="Pengaturan"

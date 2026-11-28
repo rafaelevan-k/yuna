@@ -62,33 +62,52 @@ export async function streamChat({ message, mode, sessionId }, onChunk, signal) 
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
-  let buffer = "";
+  const parser = createSSEParser();
 
   for (;;) {
     const { value, done } = await reader.read();
     if (done) return;
-    buffer += decoder.decode(value, { stream: true });
-
-    let sep;
-    while ((sep = buffer.indexOf("\n\n")) !== -1) {
-      const rawEvent = buffer.slice(0, sep);
-      buffer = buffer.slice(sep + 2);
-
-      let event = "message";
-      const dataLines = [];
-      for (const line of rawEvent.split("\n")) {
-        if (line.startsWith(":")) continue; // komentar / handshake
-        if (line.startsWith("event:")) event = line.slice(6).trim();
-        else if (line.startsWith("data:")) {
-          const v = line.slice(5);
-          dataLines.push(v.startsWith(" ") ? v.slice(1) : v);
-        }
-      }
+    for (const { event, data } of parser.push(decoder.decode(value, { stream: true }))) {
       if (event === "end") return;
-      if (dataLines.length) onChunk(dataLines.join("\n"));
+      if (event === "error") throw new ApiError(data, res.status);
+      onChunk(data);
     }
   }
 }
+
+/**
+ * Parser Server-Sent Events yang menerima teks per potongan (bisa terpotong
+ * di tengah event). push() mengembalikan event yang sudah lengkap.
+ */
+export function createSSEParser() {
+  let buffer = "";
+  return {
+    push(text) {
+      buffer += text.replace(/\r\n/g, "\n");
+      const events = [];
+      let sep;
+      while ((sep = buffer.indexOf("\n\n")) !== -1) {
+        const raw = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+
+        let event = "message";
+        const dataLines = [];
+        for (const line of raw.split("\n")) {
+          if (line.startsWith(":")) continue; // komentar / handshake
+          if (line.startsWith("event:")) event = line.slice(6).trim();
+          else if (line.startsWith("data:")) {
+            const v = line.slice(5);
+            dataLines.push(v.startsWith(" ") ? v.slice(1) : v);
+          }
+        }
+        if (event !== "message" || dataLines.length) events.push({ event, data: dataLines.join("\n") });
+      }
+      return events;
+    },
+  };
+}
+
+export const getHistory = (sessionId) => request(`/api/chat/history?session_id=${encodeURIComponent(sessionId)}`);
 
 // ------------------------------------------------------------------ files
 export function uploadFile(file) {
