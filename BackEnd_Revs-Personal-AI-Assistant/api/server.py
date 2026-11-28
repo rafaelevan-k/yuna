@@ -74,6 +74,8 @@ from fastapi import Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+from ai_core.settings_store import SettingsError, public_settings, update_settings
+
 app = FastAPI(title="Yuna AI API")
 
 # ========================================================
@@ -141,6 +143,42 @@ def chat_stream(req: ChatRequest):
             "Connection": "keep-alive",
         }
     )
+
+# ========================================================
+# SETTINGS: provider, model, API key (key disimpan lokal di data/settings.json)
+# ========================================================
+PROVIDER_ID = r"^[a-z0-9_]{1,40}$"
+
+
+class ModeSettings(BaseModel):
+    provider: str | None = Field(None, pattern=PROVIDER_ID)
+    model: str | None = Field(None, max_length=150, pattern=r"^[A-Za-z0-9._:\-/@]*$")
+
+
+class ProviderSettings(BaseModel):
+    api_key: str | None = Field(None, max_length=500)
+    base_url: str | None = Field(None, max_length=300)
+
+
+class SettingsPatch(BaseModel):
+    chat: ModeSettings | None = None
+    coding: ModeSettings | None = None
+    providers: dict[str, ProviderSettings] = Field(default_factory=dict, max_length=20)
+    clear_keys: list[str] = Field(default_factory=list, max_length=20)
+
+
+@app.get("/settings")
+def read_settings():
+    return public_settings()
+
+
+@app.post("/settings")
+def write_settings(patch: SettingsPatch):
+    try:
+        return update_settings(patch.model_dump(exclude_none=True))
+    except SettingsError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 UPLOAD_DIR = os.path.join(BASE_DIR, "api", "uploads")

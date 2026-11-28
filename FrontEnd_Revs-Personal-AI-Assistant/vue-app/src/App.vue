@@ -1,10 +1,26 @@
 <script setup>
-import { ref, onMounted, watch, nextTick } from "vue";
+import { ref, computed, onMounted, watch, nextTick } from "vue";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
+import { API_BASE, getSettings } from "./api.js";
+import SettingsPanel from "./components/SettingsPanel.vue";
 
-// Alamat backend Yuna. Bisa di-override lewat .env: VITE_API_BASE=http://127.0.0.1:8000
-const API_BASE = (import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000").replace(/\/$/, "");
+/* ================= SETTINGS (provider / model / API key) ================= */
+const settingsOpen = ref(false);
+const settings = ref(null);
+const activeModel = computed(() => settings.value?.[mode.value]?.model || "");
+
+async function loadSettings() {
+  try {
+    settings.value = await getSettings();
+    // Provider mode chat belum punya API key → langsung buka pengaturan
+    const p = settings.value.providers[settings.value.chat.provider];
+    if (p?.needs_key && !p.key_configured) settingsOpen.value = true;
+  } catch (err) {
+    console.warn("Backend belum bisa dihubungi", err);
+  }
+}
+onMounted(loadSettings);
 
 const message = ref("");
 const mode = ref("chat");
@@ -225,7 +241,9 @@ async function playSpeech(text) {
           </div>
           <div>
             <h1 class="text-xl font-bold tracking-tight title-gradient">YUNA AI</h1>
-            <p class="text-[10px] uppercase tracking-widest font-bold sub-title">Future Assistant</p>
+            <p class="text-[10px] uppercase tracking-widest font-bold sub-title">
+              {{ activeModel || "Future Assistant" }}
+            </p>
           </div>
         </div>
 
@@ -234,6 +252,10 @@ async function playSpeech(text) {
             <button @click="mode = 'chat'" :class="{ 'active': mode === 'chat' }" class="mode-btn px-3 py-1 rounded-lg text-xs font-semibold transition-all">Chat</button>
             <button @click="mode = 'coding'" :class="{ 'active': mode === 'coding' }" class="mode-btn px-3 py-1 rounded-lg text-xs font-semibold transition-all">Coding</button>
           </div>
+
+          <button @click="settingsOpen = true" class="theme-toggle-btn p-2 rounded-xl transition-all text-xl" title="Pengaturan model & API key" aria-label="Pengaturan">
+            ⚙️
+          </button>
 
           <button @click="toggleDark" class="theme-toggle-btn p-2 rounded-xl transition-all text-xl">
             <span v-if="isDark">☀️</span>
@@ -321,6 +343,8 @@ async function playSpeech(text) {
         </div>
       </footer>
     </div>
+
+    <SettingsPanel :open="settingsOpen" @close="settingsOpen = false" @saved="(s) => (settings = s)" />
   </div>
 </template>
 

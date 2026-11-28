@@ -12,4 +12,5 @@ PyPDF2
 openpyxl
 ddgs
 TTS
-
+anthropic>=2.14
+openai>=3.60

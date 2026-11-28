@@ -1,49 +1,28 @@
 import datetime
-import psutil
 import platform
-import os
+
+from ai_core.tools.file_reader import list_uploaded_files
+
 
 def get_system_time_context() -> str:
     now = datetime.datetime.now()
-
     return (
-        f"Current date: {now.strftime('%A, %d %B %Y')}\n"
-        f"Current time: {now.strftime('%H:%M:%S')}"
+        f"Tanggal: {now.strftime('%A, %d %B %Y')}\n"
+        f"Jam: {now.strftime('%H:%M')}"
     )
 
 
-def get_running_apps(limit: int = 8) -> str:
-    apps = set()
-
-    for proc in psutil.process_iter(attrs=["name"]):
-        name = proc.info.get("name")
-        if name:
-            apps.add(name)
-
-    app_list = sorted(apps)[:limit]
-
-    return "Running applications:\n" + "\n".join(f"- {app}" for app in app_list)
-
 def get_uploaded_files_context() -> str:
-    folder = "api/uploads"
-    if not os.path.exists(folder):
-        return "No uploaded files."
-    
-    files = os.listdir(folder)
+    files = list_uploaded_files()
     if not files:
-        return "No upload files."
-    return "Uploaded files:\n" + "\n".join(f"- {f}" for f in files)
+        return "File yang diupload: (belum ada)"
+    return "File yang diupload (isi hanya dibaca kalau diminta):\n" + "\n".join(f"- {f}" for f in files)
+
 
 def build_system_context() -> str:
-    return f"""
-=== SYSTEM CONTEXT ===
+    return f"""=== KONTEKS SISTEM ===
 OS: {platform.system()} {platform.release()}
-
 {get_system_time_context()}
-
-{get_running_apps()}
-
 {get_uploaded_files_context()}
-=== END SYSTEM CONTEXT ===
+=== AKHIR KONTEKS SISTEM ===
 """
-    
