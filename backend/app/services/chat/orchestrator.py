@@ -14,7 +14,7 @@ from app.services.chat.context import build_system_prompt
 from app.services.chat.intents import detect_file_intent
 from app.services.files import list_uploaded_files, load_for_prompt
 from app.services.llm import ProviderError, stream_reply
-from app.services.settings_store import get_mode_config
+from app.services.settings_store import get_model_config
 from app.services.system_actions import handle_open_command
 
 logger = logging.getLogger(__name__)
@@ -80,7 +80,7 @@ def chat_stream(message: str, mode: str, session_id: str) -> Iterator[str]:
     system = build_system_prompt(mode, message, file_context)
     history = memory.get_history(session_id, limit=get_settings().history_limit)
     messages = build_messages(history, message, images)
-    cfg = get_mode_config(mode)
+    cfg = get_model_config()
 
     full_reply = ""
     try:

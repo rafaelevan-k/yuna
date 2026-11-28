@@ -8,7 +8,8 @@ from app.services import settings_store as store
 
 def test_defaults(client):
     body = client.get("/api/settings").json()
-    assert body["chat"] == {"provider": "anthropic", "model": "claude-opus-5-5"}
+    assert body["model"] == {"provider": "anthropic", "model": "claude-opus-5-5"}
+    assert "chat" not in body and "coding" not in body
     assert body["tts"] == {"engine": "edge", "voice": "id-ID-GadisNeural"}
     assert "deepseek" in body["providers"]
     assert body["providers"]["deepseek"]["default_base_url"] == "https://api.deepseek.com"
@@ -18,7 +19,7 @@ def test_defaults(client):
 
 def test_key_is_masked_and_never_returned(client):
     r = client.post("/api/settings", json={
-        "chat": {"provider": "deepseek", "model": "deepseek-flash"},
+        "model": {"provider": "deepseek", "model": "deepseek-flash"},
         "providers": {"deepseek": {"api_key": "sk-deepseekabcdefghij9876"}},
     })
     assert r.status_code == 200
@@ -63,9 +64,9 @@ def test_empty_base_url_resets_to_default():
 
 
 def test_invalid_patches_rejected(client):
-    assert client.post("/api/settings", json={"chat": {"provider": "bogus"}}).status_code == 400
-    assert client.post("/api/settings", json={"chat": {"provider": "custom", "model": "m"}}).status_code == 400
-    assert client.post("/api/settings", json={"chat": {"model": "bad model; rm"}}).status_code == 422
+    assert client.post("/api/settings", json={"model": {"provider": "bogus"}}).status_code == 400
+    assert client.post("/api/settings", json={"model": {"provider": "custom", "model": "m"}}).status_code == 400
+    assert client.post("/api/settings", json={"model": {"model": "bad model; rm"}}).status_code == 422
     assert client.post("/api/settings", json={"tts": {"engine": "nope"}}).status_code == 400
     assert client.post("/api/settings", json={"tts": {"voice": "nope"}}).status_code == 400
 
@@ -75,10 +76,33 @@ def test_tts_engine_switch_resets_voice(client):
     assert r.json()["tts"] == {"engine": "coqui", "voice": "sample_yuna"}
 
 
-def test_migrates_old_keys_format():
+def test_migrates_old_formats():
+    """Format lama: key di "keys" dan model per mode ("chat"/"coding") → satu model (dari chat)."""
     get_settings().settings_path.write_text(json.dumps({
         "chat": {"provider": "openai", "model": "gpt-5"},
+        "coding": {"provider": "deepseek", "model": "deepseek-v4-pro"},
         "keys": {"anthropic": "sk-ant-old-key-1234567890"},
     }))
     assert store.get_api_key("anthropic") == "sk-ant-old-key-1234567890"
-    assert store.get_mode_config("chat") == {"provider": "openai", "model": "gpt-5"}
+    assert store.get_model_config() == {"provider": "openai", "model": "gpt-5"}
+
+    store.update_settings({})  # simpan ulang → file memakai format baru
+    saved = json.loads(get_settings().settings_path.read_text())
+    assert saved["model"] == {"provider": "openai", "model": "gpt-5"}
+    assert "chat" not in saved and "coding" not in saved
+
+
+def test_same_model_for_both_modes(client, monkeypatch):
+    from app.services.chat import orchestrator
+
+    client.post("/api/settings", json={"model": {"provider": "deepseek", "model": "deepseek-flash"}})
+    used = []
+
+    def fake(provider, model, system, messages, mode):
+        used.append((provider, model, mode))
+        yield "ok"
+
+    monkeypatch.setattr(orchestrator, "stream_reply", fake)
+    for mode in ("chat", "coding"):
+        "".join(orchestrator.chat_stream("halo", mode, "s"))
+    assert used == [("deepseek", "deepseek-flash", "chat"), ("deepseek", "deepseek-flash", "coding")]

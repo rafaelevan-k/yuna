@@ -34,7 +34,7 @@ class FileListResponse(BaseModel):
 
 
 # ---------------------------------------------------------------- settings
-class ModeSettings(BaseModel):
+class ModelSettings(BaseModel):
     provider: str | None = Field(None, pattern=PROVIDER_ID)
     model: str | None = Field(None, max_length=150, pattern=r"^[A-Za-z0-9._:\-/@]*$")
 
@@ -50,8 +50,7 @@ class TTSSettings(BaseModel):
 
 
 class SettingsPatch(BaseModel):
-    chat: ModeSettings | None = None
-    coding: ModeSettings | None = None
+    model: ModelSettings | None = None
     providers: dict[str, ProviderSettings] = Field(default_factory=dict, max_length=20)
     clear_keys: list[str] = Field(default_factory=list, max_length=20)
     tts: TTSSettings | None = None

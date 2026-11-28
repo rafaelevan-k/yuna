@@ -16,11 +16,9 @@ from app.core.config import get_settings
 from app.services.llm.presets import PRESETS
 from app.services.tts.engines import DEFAULT_TTS, TTS_ENGINES
 
-MODES = ("chat", "coding")
-
 DEFAULTS = {
-    "chat": {"provider": "anthropic", "model": PRESETS["anthropic"]["default_model"]},
-    "coding": {"provider": "anthropic", "model": PRESETS["anthropic"]["default_model"]},
+    # Satu model untuk semua mode (chat & coding)
+    "model": {"provider": "anthropic", "model": PRESETS["anthropic"]["default_model"]},
     "providers": {},  # {provider_id: {"api_key": "...", "base_url": "..."}}
     "tts": dict(DEFAULT_TTS),  # {"engine": "edge", "voice": "id-ID-GadisNeural"}
 }
@@ -41,12 +39,12 @@ def _load() -> dict:
     except (FileNotFoundError, json.JSONDecodeError):
         return data
 
-    for mode in MODES:
-        m = saved.get(mode) or {}
-        if m.get("provider") in PRESETS:
-            data[mode]["provider"] = m["provider"]
-        if isinstance(m.get("model"), str):
-            data[mode]["model"] = m["model"]
+    # Format lama menyimpan model per mode ("chat"/"coding"): pakai model chat
+    m = saved.get("model") or saved.get("chat") or {}
+    if m.get("provider") in PRESETS:
+        data["model"]["provider"] = m["provider"]
+    if isinstance(m.get("model"), str) and m["model"]:
+        data["model"]["model"] = m["model"]
 
     for pid, cfg in (saved.get("providers") or {}).items():
         if pid in PRESETS and isinstance(cfg, dict):
@@ -70,7 +68,7 @@ def _save(data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({k: data[k] for k in ("chat", "coding", "providers", "tts")}, f, indent=2)
+        json.dump({k: data[k] for k in ("model", "providers", "tts")}, f, indent=2)
     os.replace(tmp, path)
 
 
@@ -121,9 +119,9 @@ def get_tts_config() -> dict:
     return dict(_load()["tts"])
 
 
-def get_mode_config(mode: str) -> dict:
-    """{'provider': ..., 'model': ...} untuk mode chat/coding."""
-    return dict(_load()[mode if mode in MODES else "chat"])
+def get_model_config() -> dict:
+    """{'provider': ..., 'model': ...} yang dipakai untuk semua mode."""
+    return dict(_load()["model"])
 
 
 def _mask(key: str) -> str:
@@ -158,8 +156,7 @@ def public_settings() -> dict:
         for eid, e in TTS_ENGINES.items()
     }
     return {
-        "chat": data["chat"],
-        "coding": data["coding"],
+        "model": data["model"],
         "providers": providers,
         "tts": data["tts"],
         "tts_engines": tts_engines,
@@ -170,7 +167,7 @@ def public_settings() -> dict:
 def update_settings(patch: dict) -> dict:
     """
     patch contoh:
-    {"chat": {"provider": "deepseek", "model": "deepseek-flash"},
+    {"model": {"provider": "deepseek", "model": "deepseek-flash"},
      "providers": {"deepseek": {"api_key": "sk-...", "base_url": ""}},
      "clear_keys": ["openai"]}
     api_key kosong/None = tidak diubah. base_url "" = kembali ke default.
@@ -193,14 +190,13 @@ def update_settings(patch: dict) -> dict:
             if pid in data["providers"]:
                 data["providers"][pid]["api_key"] = ""
 
-        for mode in MODES:
-            m = patch.get(mode) or {}
-            if m.get("provider"):
-                if m["provider"] not in PRESETS:
-                    raise SettingsError(f"Provider '{m['provider']}' tidak dikenal.")
-                data[mode]["provider"] = m["provider"]
-            if isinstance(m.get("model"), str) and m["model"].strip():
-                data[mode]["model"] = m["model"].strip()
+        m = patch.get("model") or {}
+        if m.get("provider"):
+            if m["provider"] not in PRESETS:
+                raise SettingsError(f"Provider '{m['provider']}' tidak dikenal.")
+            data["model"]["provider"] = m["provider"]
+        if isinstance(m.get("model"), str) and m["model"].strip():
+            data["model"]["model"] = m["model"].strip()
 
         tts = patch.get("tts") or {}
         if tts.get("engine"):
@@ -213,13 +209,11 @@ def update_settings(patch: dict) -> dict:
                 raise SettingsError(f"Suara '{tts['voice']}' tidak tersedia.")
             data["tts"]["voice"] = tts["voice"]
 
-        for mode in MODES:
-            if not data[mode]["model"]:
-                raise SettingsError(f"Model untuk mode {mode} belum diisi.")
-        for mode in MODES:
-            pid = data[mode]["provider"]
-            if pid == "custom" and not data["providers"].get(pid, {}).get("base_url"):
-                raise SettingsError("Provider Custom butuh Base URL.")
+        if not data["model"]["model"]:
+            raise SettingsError("Nama model belum diisi.")
+        pid = data["model"]["provider"]
+        if pid == "custom" and not data["providers"].get(pid, {}).get("base_url"):
+            raise SettingsError("Provider Custom butuh Base URL.")
 
         _save(data)
     return public_settings()
