@@ -1,0 +1,32 @@
+# ===== Python =====
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+
+# ===== Node / Vite =====
+node_modules/
+dist/
+*.local
+
+# ===== Secrets =====
+.env
+.env.*
+!.env.example
+
+# ===== Data pribadi & file runtime Yuna (JANGAN di-commit) =====
+BackEnd_Revs-Personal-AI-Assistant/data/
+BackEnd_Revs-Personal-AI-Assistant/api/uploads/
+BackEnd_Revs-Personal-AI-Assistant/api/static/
+BackEnd_Revs-Personal-AI-Assistant/rag/vector_store/
+BackEnd_Revs-Personal-AI-Assistant/rag/vector.store
+# Sample suara untuk voice cloning (rekaman suara orang = data pribadi)
+BackEnd_Revs-Personal-AI-Assistant/assets/voices/
+
+# Backup repo lama (berisi riwayat chat), jangan ikut di-push
+_old-backend-git/
+
+# ===== OS / editor =====
+.DS_Store
+Thumbs.db
+.idea/
