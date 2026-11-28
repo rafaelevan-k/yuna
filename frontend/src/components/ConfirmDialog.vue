@@ -54,7 +54,7 @@ const ease = [0.22, 1, 0.36, 1];
           aria-modal="true"
           aria-labelledby="confirm-title"
           aria-describedby="confirm-message"
-          class="relative w-full max-w-[380px] rounded-2xl border border-line bg-paper p-6 shadow-2xl"
+          class="clay relative w-full max-w-[380px] rounded-[28px] p-7"
           :initial="{ opacity: 0, scale: 0.96, y: 8 }"
           :animate="{ opacity: 1, scale: 1, y: 0 }"
           :exit="{ opacity: 0, scale: 0.97, y: 4 }"
@@ -69,13 +69,13 @@ const ease = [0.22, 1, 0.36, 1];
           <div class="mt-6 flex justify-end gap-2">
             <button
               ref="cancelButton"
-              class="rounded-xl px-4 py-2 text-[14px] text-ink hover:bg-ink/5"
+              class="clay-sm rounded-full px-5 py-2 text-[14px] text-ink"
               @click="emit('cancel')"
             >
               {{ cancelLabel }}
             </button>
             <button
-              class="rounded-xl bg-danger px-4 py-2 text-[14px] font-medium text-paper hover:opacity-90"
+              class="clay-sm rounded-full bg-danger px-5 py-2 text-[14px] font-medium text-paper"
               @click="emit('confirm')"
             >
               {{ confirmLabel }}

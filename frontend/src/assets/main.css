@@ -9,33 +9,47 @@
    chat = tosca, coding = kunyit.
 ------------------------------------------------------------------- */
 :root {
-  --paper: #f6f8f7;
-  --surface: #ffffff;
-  --ink: #1b2421;
-  --muted: #66736e;
-  --line: #dfe5e2;
-  --tosca: #0d7a6e;
-  --kunyit: #a86a12;
-  --danger: #b3261e;
+  /* Terang: krem hangat */
+  --paper: #f2eadc;
+  --surface: #f9f3e8;
+  --ink: #2d2721;
+  --muted: #7e7466;
+  --line: #e2d6c2;
+  --tosca: #2b8476;
+  --kunyit: #b57719;
+  --danger: #b4412f;
 
   --accent: var(--tosca);
-  --accent-soft: color-mix(in oklab, var(--accent) 9%, var(--paper));
+  --accent-soft: color-mix(in oklab, var(--accent) 14%, var(--surface));
   --accent-ink: #ffffff;
+
+  /* Clay: highlight dalam (kiri atas), bayangan dalam (kanan bawah), bayangan luar */
+  --clay-hi: rgb(255 255 255 / 0.8);
+  --clay-lo: rgb(150 112 64 / 0.16);
+  --clay-drop: rgb(120 88 46 / 0.22);
+  --clay-press-hi: rgb(255 255 255 / 0.7);
+  --clay-press-lo: rgb(150 112 64 / 0.2);
 
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   color-scheme: light;
 }
 
 :root.dark {
-  --paper: #121917;
-  --surface: #18211e;
-  --ink: #e4ece9;
-  --muted: #8c9c96;
-  --line: #26312d;
-  --tosca: #5cc4b2;
-  --kunyit: #e6a94a;
-  --danger: #f2b8b5;
-  --accent-ink: #0e1513;
+  --paper: #1a1f1d;
+  --surface: #242b28;
+  --ink: #e8ece6;
+  --muted: #95a09a;
+  --line: #313a36;
+  --tosca: #66c8b6;
+  --kunyit: #e8ad52;
+  --danger: #f0a596;
+  --accent-ink: #13201c;
+
+  --clay-hi: rgb(255 255 255 / 0.07);
+  --clay-lo: rgb(0 0 0 / 0.35);
+  --clay-drop: rgb(0 0 0 / 0.55);
+  --clay-press-hi: rgb(255 255 255 / 0.05);
+  --clay-press-lo: rgb(0 0 0 / 0.45);
   color-scheme: dark;
 }
 
@@ -189,11 +203,14 @@ body {
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   line-height: 1.6;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 14px 16px;
+  /* blok kode: cekung, seperti dicetak ke tanah liat */
+  background: color-mix(in oklab, var(--paper) 70%, var(--surface));
+  border-radius: 18px;
+  padding: 16px 18px;
   overflow-x: auto;
+  box-shadow:
+    inset 3px 3px 7px var(--clay-press-lo),
+    inset -3px -3px 7px var(--clay-press-hi);
 }
 .reply table {
   width: 100%;
@@ -231,22 +248,81 @@ span.writing-caret::after,
 ------------------------------------------------------------------- */
 .field {
   width: 100%;
-  background: var(--surface);
-  border: 1px solid var(--line);
+  background: color-mix(in oklab, var(--paper) 75%, var(--surface));
+  border: 0;
   color: var(--ink);
-  border-radius: 10px;
-  padding: 9px 12px;
+  border-radius: 14px;
+  padding: 10px 14px;
   font-size: 14px;
   outline: none;
-  transition: border-color 0.2s;
+  box-shadow:
+    inset 2px 2px 5px var(--clay-press-lo),
+    inset -2px -2px 5px var(--clay-press-hi);
+  transition: box-shadow 0.25s var(--ease-out);
 }
 .field:focus {
-  border-color: color-mix(in oklab, var(--ink) 28%, var(--line));
-  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ink) 6%, transparent);
+  box-shadow:
+    inset 2px 2px 5px var(--clay-press-lo),
+    inset -2px -2px 5px var(--clay-press-hi),
+    0 0 0 2px color-mix(in oklab, var(--ink) 12%, transparent);
 }
 .field::placeholder {
   color: var(--muted);
   opacity: 0.7;
+}
+
+/* ------------------------------------------------------------------
+   Claymorphism
+   .clay        permukaan menonjol (panel, card, composer)
+   .clay-sm     elemen kecil (tombol, chip, bubble)
+   .clay-press  cekung (track switch, area tertekan)
+   .clay-accent permukaan berwarna aksen (tombol utama, pill aktif)
+   Di @layer components supaya utilitas Tailwind tetap bisa menimpa.
+------------------------------------------------------------------- */
+@layer components {
+  .clay {
+    background: var(--surface);
+    box-shadow:
+      0 18px 36px -18px var(--clay-drop),
+      0 4px 10px -6px var(--clay-drop),
+      inset 4px 4px 8px var(--clay-hi),
+      inset -6px -6px 14px var(--clay-lo);
+  }
+  .clay-sm {
+    background: var(--surface);
+    box-shadow:
+      0 8px 16px -10px var(--clay-drop),
+      inset 2px 2px 4px var(--clay-hi),
+      inset -3px -3px 7px var(--clay-lo);
+    transition:
+      box-shadow 0.25s var(--ease-out),
+      transform 0.25s var(--ease-out),
+      background-color 0.4s var(--ease-out);
+  }
+  .clay-sm:where(button, a):hover {
+    transform: translateY(-1px);
+  }
+  .clay-sm:where(button, a):active {
+    transform: translateY(1px);
+    box-shadow:
+      0 3px 6px -4px var(--clay-drop),
+      inset 3px 3px 6px var(--clay-lo),
+      inset -2px -2px 4px var(--clay-hi);
+  }
+  .clay-press {
+    background: color-mix(in oklab, var(--paper) 75%, var(--surface));
+    box-shadow:
+      inset 3px 3px 6px var(--clay-press-lo),
+      inset -3px -3px 6px var(--clay-press-hi);
+  }
+  .clay-accent {
+    background: var(--accent);
+    color: var(--accent-ink);
+    box-shadow:
+      0 10px 18px -10px color-mix(in oklab, var(--accent) 70%, transparent),
+      inset 2px 2px 5px rgb(255 255 255 / 0.35),
+      inset -3px -3px 7px rgb(0 0 0 / 0.18);
+  }
 }
 
 /* Scrollbar tipis */

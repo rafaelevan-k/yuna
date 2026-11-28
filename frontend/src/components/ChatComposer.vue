@@ -49,10 +49,7 @@ defineExpose({ focus: () => textarea.value?.focus() });
 </script>
 
 <template>
-  <form
-    class="composer rounded-[22px] border border-line bg-surface p-2 shadow-[0_1px_2px_rgb(0_0_0/0.04),0_8px_24px_-12px_rgb(0_0_0/0.12)]"
-    @submit.prevent="submit"
-  >
+  <form class="composer clay rounded-[30px] p-2.5" @submit.prevent="submit">
     <AnimatePresence>
       <motion.div
         v-if="file"
@@ -62,13 +59,13 @@ defineExpose({ focus: () => textarea.value?.focus() });
         :transition="{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }"
         class="overflow-hidden"
       >
-        <div class="mx-1 mt-1 mb-2 inline-flex max-w-full items-center gap-2.5 rounded-xl bg-paper py-2 pr-2 pl-3">
+        <div class="clay-press mx-1 mt-1 mb-2.5 inline-flex max-w-full items-center gap-2.5 rounded-2xl py-2 pr-2 pl-3">
           <FileText :size="16" :stroke-width="1.75" class="accent-transition shrink-0 text-accent" />
           <span class="truncate text-[13.5px]">{{ file.name }}</span>
           <span class="shrink-0 text-[12px] text-muted">{{ formatSize(file.size) }}</span>
           <button
             type="button"
-            class="grid h-6 w-6 shrink-0 place-items-center rounded-md text-muted hover:bg-line hover:text-ink"
+            class="grid h-6 w-6 shrink-0 place-items-center rounded-full text-muted hover:text-ink"
             aria-label="Batalkan lampiran"
             @click="file = null"
           >
@@ -81,7 +78,7 @@ defineExpose({ focus: () => textarea.value?.focus() });
     <div class="flex items-end gap-1.5">
       <button
         type="button"
-        class="grid h-10 w-10 shrink-0 place-items-center rounded-xl text-muted transition-colors hover:bg-paper hover:text-ink"
+        class="clay-sm grid h-10 w-10 shrink-0 place-items-center rounded-full text-muted hover:text-ink"
         aria-label="Lampirkan file"
         title="Lampirkan file (PDF, gambar, teks, kode, CSV, Excel)"
         @click="fileInput?.click()"
@@ -106,7 +103,7 @@ defineExpose({ focus: () => textarea.value?.focus() });
         type="button"
         :initial="{ scale: 0.8, opacity: 0 }"
         :animate="{ scale: 1, opacity: 1 }"
-        class="accent-transition grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-ink text-paper"
+        class="clay-sm grid h-10 w-10 shrink-0 place-items-center rounded-full bg-ink text-paper"
         aria-label="Hentikan jawaban"
         title="Hentikan jawaban"
         @click="emit('stop')"
@@ -121,7 +118,7 @@ defineExpose({ focus: () => textarea.value?.focus() });
         :animate="{ scale: 1, opacity: 1 }"
         :while-press="{ scale: 0.92 }"
         :disabled="!text.trim() && !file"
-        class="accent-transition grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-accent text-accent-ink disabled:bg-line disabled:text-muted"
+        class="clay-accent grid h-10 w-10 shrink-0 place-items-center rounded-full transition-[background-color,box-shadow] duration-300 disabled:bg-line disabled:text-muted disabled:shadow-[inset_2px_2px_4px_var(--clay-press-lo),inset_-2px_-2px_4px_var(--clay-press-hi)]"
         aria-label="Kirim"
       >
         <ArrowUp :size="19" :stroke-width="2.25" />
@@ -131,21 +128,15 @@ defineExpose({ focus: () => textarea.value?.focus() });
 </template>
 
 <style scoped>
-/* Fokus: border sedikit lebih tegas + bayangan lebih dalam, tanpa garis berwarna */
+/* Fokus: tanah liatnya sedikit "terangkat" (bayangan luar lebih dalam), tanpa garis berwarna */
 .composer {
-  transition:
-    border-color 0.25s var(--ease-out),
-    box-shadow 0.25s var(--ease-out);
+  transition: box-shadow 0.3s var(--ease-out);
 }
 .composer:focus-within {
-  border-color: color-mix(in oklab, var(--ink) 22%, var(--line));
   box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.05),
-    0 12px 32px -14px rgb(0 0 0 / 0.22);
-}
-:global(.dark) .composer:focus-within {
-  box-shadow:
-    0 1px 2px rgb(0 0 0 / 0.3),
-    0 12px 32px -14px rgb(0 0 0 / 0.6);
+    0 24px 44px -20px var(--clay-drop),
+    0 6px 14px -8px var(--clay-drop),
+    inset 4px 4px 8px var(--clay-hi),
+    inset -6px -6px 14px var(--clay-lo);
 }
 </style>

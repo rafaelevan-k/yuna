@@ -136,21 +136,23 @@ const sidebarProps = computed(() => ({
         <motion.aside
           v-if="isDesktop && sidebarOpen"
           key="sidebar"
-          class="h-full shrink-0 overflow-hidden border-r border-line"
+          class="h-full shrink-0 overflow-hidden"
           :initial="{ width: 0, opacity: 0 }"
-          :animate="{ width: 272, opacity: 1 }"
+          :animate="{ width: 288, opacity: 1 }"
           :exit="{ width: 0, opacity: 0 }"
           :transition="{ duration: 0.35, ease }"
         >
-          <div class="h-full w-[272px]">
-            <SessionSidebar
-              v-bind="sidebarProps"
-              @select="onSelectSession"
-              @new-chat="onNewChat"
-              @rename="rename"
-              @delete="onDeleteSession"
-              @close="setSidebar(false)"
-            />
+          <div class="h-full w-[288px] py-3 pl-3">
+            <div class="clay h-full overflow-hidden rounded-[28px]">
+              <SessionSidebar
+                v-bind="sidebarProps"
+                @select="onSelectSession"
+                @new-chat="onNewChat"
+                @rename="rename"
+                @delete="onDeleteSession"
+                @close="setSidebar(false)"
+              />
+            </div>
           </div>
         </motion.aside>
       </AnimatePresence>
@@ -198,7 +200,7 @@ const sidebarProps = computed(() => ({
             <motion.button
               v-if="!atBottom && messages.length"
               key="to-bottom"
-              class="absolute -top-12 left-1/2 flex items-center gap-1.5 rounded-full border border-line bg-surface px-3.5 py-1.5 text-[13px] text-muted shadow-sm hover:text-ink"
+              class="clay-sm absolute -top-12 left-1/2 flex items-center gap-1.5 rounded-full px-4 py-2 text-[13px] text-muted hover:text-ink"
               :initial="{ opacity: 0, y: 8, x: '-50%' }"
               :animate="{ opacity: 1, y: 0, x: '-50%' }"
               :exit="{ opacity: 0, y: 8, x: '-50%' }"
@@ -234,7 +236,7 @@ const sidebarProps = computed(() => ({
           @click="setSidebar(false)"
         />
         <motion.aside
-          class="absolute inset-y-0 left-0 w-[84%] max-w-[320px] border-r border-line bg-paper"
+          class="clay absolute inset-y-2 left-2 w-[84%] max-w-[320px] overflow-hidden rounded-[28px]"
           :initial="{ x: '-100%' }"
           :animate="{ x: 0 }"
           :exit="{ x: '-100%' }"

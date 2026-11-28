@@ -39,7 +39,7 @@ const enter = computed(() =>
     <!-- Pesan Revs -->
     <div
       v-if="isUser"
-      class="accent-transition max-w-[85%] rounded-[20px] rounded-br-md bg-accent-soft px-4 py-2.5 text-[15px] leading-relaxed whitespace-pre-wrap"
+      class="clay-sm max-w-[85%] rounded-[24px] rounded-br-lg bg-accent-soft px-5 py-3 text-[15px] leading-relaxed whitespace-pre-wrap"
       :class="isUpload ? 'text-muted' : 'text-ink'"
     >
       {{ isUpload ? message.text.slice(2).trim() : message.text }}
@@ -66,7 +66,7 @@ const enter = computed(() =>
 
       <div
         v-if="!message.streaming && message.text"
-        class="mt-2 -ml-2 flex items-center gap-0.5 transition-opacity duration-200"
+        class="mt-2.5 -ml-2 flex items-center gap-1 transition-opacity duration-200"
         :class="message.failed ? '' : 'sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'"
       >
         <button v-if="message.failed" class="action accent-transition text-accent" @click="emit('retry')">
@@ -90,20 +90,26 @@ const enter = computed(() =>
 </template>
 
 <style scoped>
+/* Aksi kecil: pil clay yang muncul saat hover */
 .action {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 5px 8px;
-  border-radius: 8px;
+  padding: 5px 11px;
+  border-radius: 999px;
   font-size: 12.5px;
   color: var(--muted);
   transition:
     color 0.2s,
-    background-color 0.2s;
+    background-color 0.2s,
+    box-shadow 0.25s var(--ease-out);
 }
 .action:hover {
   color: var(--ink);
-  background: color-mix(in oklab, var(--ink) 6%, transparent);
+  background: var(--surface);
+  box-shadow:
+    0 6px 12px -8px var(--clay-drop),
+    inset 2px 2px 4px var(--clay-hi),
+    inset -2px -2px 5px var(--clay-lo);
 }
 </style>

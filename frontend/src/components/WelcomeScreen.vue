@@ -76,14 +76,14 @@ const ease = [0.22, 1, 0.36, 1];
         </template>
       </p>
 
-      <ul class="mt-10 flex flex-col items-start gap-1" aria-label="Contoh pertanyaan">
+      <ul class="mt-10 flex flex-wrap gap-3" aria-label="Contoh pertanyaan">
         <li v-for="p in copy.prompts" :key="p">
           <button
-            class="group -mx-3 flex items-center gap-3 rounded-lg px-3 py-2 text-left text-[15px] text-ink/80 transition-colors hover:bg-accent-soft hover:text-ink"
+            class="clay-sm group flex items-center gap-2.5 rounded-full py-2.5 pr-5 pl-4 text-left text-[14.5px] text-ink/85 hover:text-ink"
             @click="emit('pick', p)"
           >
             <span
-              class="accent-transition h-1.5 w-1.5 shrink-0 rounded-full bg-accent/60 transition-transform group-hover:scale-150"
+              class="accent-transition h-2 w-2 shrink-0 rounded-full bg-accent shadow-[inset_1px_1px_1px_rgb(255_255_255/0.4)]"
             />
             {{ p }}
           </button>

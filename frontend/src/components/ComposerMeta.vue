@@ -53,7 +53,7 @@ function close() {
     <div v-if="usage" ref="root" class="relative" @mouseenter="show" @mouseleave="hide">
       <button
         type="button"
-        class="grid h-6 w-6 place-items-center rounded-full hover:bg-ink/5"
+        class="clay-sm grid h-7 w-7 place-items-center rounded-full"
         :aria-expanded="open"
         aria-controls="context-card"
         :aria-label="`Pemakaian konteks ${percent}%`"
@@ -83,7 +83,7 @@ function close() {
           v-if="open"
           id="context-card"
           role="tooltip"
-          class="absolute right-0 bottom-full z-30 mb-2 w-64 rounded-2xl border border-line bg-paper p-4 text-left shadow-xl"
+          class="clay absolute right-0 bottom-full z-30 mb-3 w-64 rounded-[24px] p-5 text-left"
           :initial="{ opacity: 0, y: 6, scale: 0.98 }"
           :animate="{ opacity: 1, y: 0, scale: 1 }"
           :exit="{ opacity: 0, y: 4, scale: 0.98 }"
@@ -98,7 +98,7 @@ function close() {
             <span class="text-[12.5px] text-muted"> dari {{ full.format(usage.limit) }} token</span>
           </p>
 
-          <div class="mt-3 h-1.5 overflow-hidden rounded-full bg-line" aria-hidden="true">
+          <div class="clay-press mt-3 h-2 overflow-hidden rounded-full" aria-hidden="true">
             <div
               class="h-full rounded-full transition-[width,background-color] duration-500"
               :style="{ width: `${Math.max(ratio * 100, ratio > 0 ? 1 : 0)}%`, backgroundColor: color }"

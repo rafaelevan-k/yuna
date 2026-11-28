@@ -49,7 +49,7 @@ const ease = [0.22, 1, 0.36, 1];
     <div class="flex h-16 shrink-0 items-center justify-between pr-3 pl-6">
       <span class="font-serif text-[26px] leading-none font-semibold tracking-[-0.02em]">Yuna</span>
       <button
-        class="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-ink/5 hover:text-ink"
+        class="clay-sm grid h-9 w-9 place-items-center rounded-full text-muted hover:text-ink"
         aria-label="Sembunyikan riwayat"
         title="Sembunyikan riwayat"
         @click="emit('close')"
@@ -60,7 +60,7 @@ const ease = [0.22, 1, 0.36, 1];
 
     <div class="shrink-0 px-3 pb-3">
       <button
-        class="flex w-full items-center gap-2.5 rounded-xl px-3 py-2 text-[14px] text-ink transition-colors hover:bg-ink/5"
+        class="clay-sm flex w-full items-center gap-2.5 rounded-2xl px-4 py-2.5 text-[14px] font-medium text-ink"
         @click="emit('new-chat')"
       >
         <SquarePen :size="17" :stroke-width="1.75" class="accent-transition text-accent" />
@@ -86,7 +86,7 @@ const ease = [0.22, 1, 0.36, 1];
             <!-- Mode ganti nama -->
             <form
               v-if="editingId === s.id"
-              class="flex items-center gap-1 rounded-xl bg-surface py-1 pr-1 pl-2 ring-1 ring-line"
+              class="clay-press flex items-center gap-1 rounded-2xl py-1 pr-1 pl-3"
               @submit.prevent="commitEdit(s)"
             >
               <input
@@ -110,11 +110,9 @@ const ease = [0.22, 1, 0.36, 1];
             <!-- Baris biasa -->
             <template v-else>
               <button
-                class="block w-full rounded-xl py-2 pr-16 pl-3 text-left text-[14px] transition-colors"
+                class="block w-full rounded-2xl py-2 pr-16 pl-3 text-left text-[14px] transition-[background-color,box-shadow,color] duration-300"
                 :class="
-                  s.id === activeId
-                    ? 'accent-transition bg-accent-soft text-ink'
-                    : 'text-ink/80 hover:bg-ink/5 hover:text-ink'
+                  s.id === activeId ? 'clay-sm bg-accent-soft text-ink' : 'text-ink/80 hover:bg-ink/5 hover:text-ink'
                 "
                 :aria-current="s.id === activeId ? 'page' : undefined"
                 @click="emit('select', s.id)"

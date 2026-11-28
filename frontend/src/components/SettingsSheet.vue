@@ -163,17 +163,19 @@ const ease = [0.22, 1, 0.36, 1];
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-title"
-        class="thin-scroll absolute inset-y-0 right-0 flex w-full flex-col overflow-y-auto border-l border-line bg-paper sm:w-[440px]"
+        class="clay thin-scroll absolute inset-y-2 right-2 flex w-[calc(100%-1rem)] flex-col overflow-y-auto rounded-[28px] sm:w-[440px]"
         :initial="{ x: '100%' }"
         :animate="{ x: 0 }"
         :exit="{ x: '100%' }"
         :transition="{ duration: 0.45, ease }"
         data-lenis-prevent
       >
-        <header class="sticky top-0 z-10 flex items-center justify-between bg-paper/90 px-6 py-5 backdrop-blur">
+        <header
+          class="sticky top-0 z-10 flex items-center justify-between rounded-t-[28px] bg-surface/90 px-6 py-5 backdrop-blur"
+        >
           <h2 id="settings-title" class="font-serif text-[24px] font-medium tracking-[-0.01em]">Pengaturan</h2>
           <button
-            class="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-line/60 hover:text-ink"
+            class="clay-sm grid h-9 w-9 place-items-center rounded-full text-muted hover:text-ink"
             aria-label="Tutup pengaturan"
             @click="open = false"
           >
@@ -222,7 +224,7 @@ const ease = [0.22, 1, 0.36, 1];
               </span>
               <input v-model="form.auto_compact" type="checkbox" role="switch" class="peer sr-only" />
               <span
-                class="accent-transition relative mt-0.5 h-6 w-10 shrink-0 rounded-full bg-line transition-colors peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-0.5 after:left-0.5 after:h-5 after:w-5 after:rounded-full after:bg-surface after:shadow-sm after:transition-transform peer-checked:after:translate-x-4"
+                class="clay-press relative mt-0.5 h-7 w-12 shrink-0 rounded-full transition-colors duration-300 peer-checked:bg-accent peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent after:absolute after:top-1 after:left-1 after:h-5 after:w-5 after:rounded-full after:bg-surface after:shadow-[0_3px_6px_-2px_var(--clay-drop),inset_1px_1px_2px_var(--clay-hi),inset_-2px_-2px_3px_var(--clay-lo)] after:transition-transform after:duration-300 peer-checked:after:translate-x-5"
                 aria-hidden="true"
               />
             </label>
@@ -320,7 +322,7 @@ const ease = [0.22, 1, 0.36, 1];
               </motion.span>
             </AnimatePresence>
             <button
-              class="accent-transition rounded-xl bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-ink disabled:opacity-60"
+              class="clay-accent rounded-full px-6 py-2.5 text-[14px] font-medium disabled:opacity-60"
               :disabled="saving"
               @click="save"
             >
@@ -329,12 +331,12 @@ const ease = [0.22, 1, 0.36, 1];
           </div>
 
           <!-- Project (RAG) -->
-          <section aria-labelledby="s-project" class="border-t border-line pt-8">
+          <section aria-labelledby="s-project" class="pt-4">
             <h3 id="s-project" class="section-title">Project untuk mode Coding</h3>
             <p class="section-hint">
               Yuna membaca potongan kode yang relevan dari folder ini setiap kamu bertanya di mode Coding.
             </p>
-            <div v-if="rag.status?.indexed" class="mt-4 flex items-start gap-3 rounded-xl bg-surface p-3.5">
+            <div v-if="rag.status?.indexed" class="clay-press mt-4 flex items-start gap-3 rounded-2xl p-4">
               <FolderGit2 :size="18" :stroke-width="1.75" class="mt-0.5 shrink-0 text-[var(--kunyit)]" />
               <div class="min-w-0 text-[13.5px]">
                 <p class="truncate" :title="rag.status.root">{{ rag.status.root }}</p>
@@ -351,7 +353,7 @@ const ease = [0.22, 1, 0.36, 1];
               />
               <button
                 type="submit"
-                class="shrink-0 rounded-xl border border-line px-4 text-[14px] hover:bg-surface disabled:opacity-50"
+                class="clay-sm shrink-0 rounded-full px-5 text-[14px] disabled:opacity-50"
                 :disabled="rag.busy || !rag.path.trim()"
               >
                 {{ rag.busy ? "Membaca…" : rag.status?.indexed ? "Index ulang" : "Index" }}
