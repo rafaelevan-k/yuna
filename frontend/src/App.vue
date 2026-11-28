@@ -37,9 +37,12 @@ watch(
 </script>
 
 <template>
-  <div class="app-container min-h-screen">
-    <div class="bg-glow bg-glow-1" />
-    <div class="bg-glow bg-glow-2" />
+  <div class="app-container h-screen">
+    <!-- Lapisan dekorasi terpisah supaya tidak membuat container bisa di-scroll -->
+    <div class="fixed inset-0 overflow-hidden pointer-events-none" aria-hidden="true">
+      <div class="bg-glow bg-glow-1" />
+      <div class="bg-glow bg-glow-2" />
+    </div>
 
     <div class="max-w-4xl mx-auto p-4 md:p-6 flex flex-col h-screen relative z-10">
       <AppHeader
@@ -49,7 +52,11 @@ watch(
         @new-chat="newChat"
       />
 
-      <main ref="scroller" class="flex-1 overflow-y-auto space-y-8 mb-6 px-2 py-4 chat-scroll-area" aria-live="polite">
+      <main
+        ref="scroller"
+        class="flex-1 min-h-0 overflow-y-auto space-y-8 mb-6 px-2 py-4 chat-scroll-area"
+        aria-live="polite"
+      >
         <WelcomeScreen v-if="!messages.length" />
         <ChatMessage
           v-for="m in messages"
