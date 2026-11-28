@@ -1,5 +1,5 @@
 <script setup>
-import { Check, Copy, RotateCw, Square, Volume2 } from "lucide-vue-next";
+import { Check, Copy, LoaderCircle, RotateCw, Square, Volume2 } from "lucide-vue-next";
 import { motion } from "motion-v";
 import { computed, ref } from "vue";
 import { renderMarkdown } from "@/utils/markdown";
@@ -7,6 +7,7 @@ import { renderMarkdown } from "@/utils/markdown";
 const props = defineProps({
   message: { type: Object, required: true },
   speaking: { type: Boolean, default: false },
+  preparing: { type: Boolean, default: false }, // suara sedang disiapkan
 });
 const emit = defineEmits(["speak", "retry"]);
 
@@ -67,7 +68,11 @@ const enter = computed(() =>
       <div
         v-if="!message.streaming && message.text"
         class="mt-2.5 -ml-2 flex items-center gap-1 transition-opacity duration-200"
-        :class="message.failed ? '' : 'sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'"
+        :class="
+          message.failed || speaking || preparing
+            ? ''
+            : 'sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100'
+        "
       >
         <button v-if="message.failed" class="action accent-transition text-accent" @click="emit('retry')">
           <RotateCw :size="15" :stroke-width="1.75" /> <span>Coba lagi</span>
@@ -78,10 +83,18 @@ const enter = computed(() =>
             <Copy v-else :size="15" :stroke-width="1.75" />
             <span>{{ copied ? "Tersalin" : "Salin" }}</span>
           </button>
-          <button class="action" :aria-label="speaking ? 'Hentikan suara' : 'Dengarkan'" @click="emit('speak')">
-            <Square v-if="speaking" :size="13" :stroke-width="2" />
+          <button
+            class="action"
+            :class="{ 'is-active': speaking || preparing }"
+            :aria-label="preparing ? 'Batalkan suara' : speaking ? 'Hentikan suara' : 'Dengarkan'"
+            :aria-busy="preparing"
+            @click="emit('speak')"
+          >
+            <LoaderCircle v-if="preparing" :size="15" :stroke-width="2" class="animate-spin" />
+            <Square v-else-if="speaking" :size="13" :stroke-width="2" />
             <Volume2 v-else :size="15" :stroke-width="1.75" />
-            <span>{{ speaking ? "Berhenti" : "Dengarkan" }}</span>
+            <span v-if="preparing">Menyiapkan suara… <span class="opacity-60">(klik untuk batal)</span></span>
+            <span v-else>{{ speaking ? "Berhenti" : "Dengarkan" }}</span>
           </button>
         </template>
       </div>
@@ -104,7 +117,8 @@ const enter = computed(() =>
     background-color 0.2s,
     box-shadow 0.25s var(--ease-out);
 }
-.action:hover {
+.action:hover,
+.action.is-active {
   color: var(--ink);
   background: var(--surface);
   box-shadow:

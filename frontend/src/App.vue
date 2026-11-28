@@ -42,7 +42,7 @@ const {
   onReplyDone: refreshAfterReply,
 });
 const { panelOpen, loadSettings, isProviderReady, settings } = useSettings();
-const { speakingId, error: speechError, speak } = useSpeech();
+const { preparingId, speakingId, error: speechError, speak } = useSpeech();
 const project = ref(null);
 
 // Aksen (tosca / kunyit) mengikuti mode
@@ -182,6 +182,7 @@ const sidebarProps = computed(() => ({
                 :key="m.id"
                 :message="m"
                 :speaking="speakingId === m.id"
+                :preparing="preparingId === m.id"
                 @speak="speak(m.id, m.text)"
                 @retry="retry(m.id)"
               />
