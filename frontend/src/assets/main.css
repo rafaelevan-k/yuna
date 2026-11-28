@@ -1,293 +1,259 @@
-@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;600;800&family=JetBrains+Mono&display=swap");
 @import "tailwindcss";
+@import "lenis/dist/lenis.css";
 
 /* dark: mengikuti class .dark di <html> (di-toggle useTheme), bukan setting OS */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ------------------------------------------------------------------
+   Token warna. Aksen berganti sesuai mode (data-mode di <html>):
+   chat = tosca, coding = kunyit.
+------------------------------------------------------------------- */
 :root {
-  --bg-color: #ffffff;
-  --text-main: #1a1a1a;
-  --text-sub: #64748b;
-  --glass-bg: rgba(255, 255, 255, 0.8);
-  --glass-border: rgba(0, 0, 0, 0.08);
-  --yuna-bubble-bg: #f1f5f9;
-  --user-bubble-bg: #2563eb;
-  --user-text: #ffffff;
-  --yuna-text: #1e293b;
-  --accent: #2563eb;
+  --paper: #f6f8f7;
+  --surface: #ffffff;
+  --ink: #1b2421;
+  --muted: #66736e;
+  --line: #dfe5e2;
+  --tosca: #0d7a6e;
+  --kunyit: #a86a12;
+  --danger: #b3261e;
+
+  --accent: var(--tosca);
+  --accent-soft: color-mix(in oklab, var(--accent) 9%, var(--paper));
+  --accent-ink: #ffffff;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  color-scheme: light;
 }
 
-.dark {
-  --bg-color: #0a0a0f;
-  --text-main: #f8fafc;
-  --text-sub: #94a3b8;
-  --glass-bg: rgba(255, 255, 255, 0.03);
-  --glass-border: rgba(255, 255, 255, 0.1);
-  --yuna-bubble-bg: rgba(255, 255, 255, 0.05);
-  --yuna-text: #f1f5f9;
+:root.dark {
+  --paper: #121917;
+  --surface: #18211e;
+  --ink: #e4ece9;
+  --muted: #8c9c96;
+  --line: #26312d;
+  --tosca: #5cc4b2;
+  --kunyit: #e6a94a;
+  --danger: #f2b8b5;
+  --accent-ink: #0e1513;
+  color-scheme: dark;
+}
+
+:root[data-mode="coding"] {
+  --accent: var(--kunyit);
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-ink: var(--accent-ink);
+  --color-danger: var(--danger);
+
+  --font-sans: "Onest Variable", system-ui, sans-serif;
+  --font-serif: "Newsreader Variable", Georgia, serif;
+  --font-mono: "JetBrains Mono Variable", ui-monospace, monospace;
+}
+
+/* ------------------------------------------------------------------
+   Dasar
+------------------------------------------------------------------- */
+html,
+body,
+#app {
+  height: 100%;
 }
 
 body {
   margin: 0;
-  font-family: "Plus Jakarta Sans", sans-serif;
-  background-color: var(--bg-color);
-  color: var(--text-main);
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
   transition:
-    background-color 0.5s ease,
-    color 0.5s ease;
+    background-color 0.4s var(--ease-out),
+    color 0.4s var(--ease-out);
 }
 
-/* ---------- layout & glass ---------- */
-.app-container {
-  background-color: var(--bg-color);
-  position: relative;
-  overflow: hidden;
-}
-.dark .app-container {
-  background: radial-gradient(circle at top right, #1a1a2e 0%, #0a0a0f 100%);
+::selection {
+  background: color-mix(in oklab, var(--accent) 25%, transparent);
 }
 
-.bg-glow {
-  position: absolute;
-  width: 60vw;
-  height: 60vw;
-  border-radius: 50%;
-  filter: blur(100px);
-  z-index: 1;
-  opacity: 0.1;
-  pointer-events: none;
-}
-.bg-glow-1 {
-  background: #3b82f6;
-  top: -15%;
-  right: -10%;
-}
-.bg-glow-2 {
-  background: #8b5cf6;
-  bottom: -15%;
-  left: -10%;
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
 }
 
-.glass {
-  background: var(--glass-bg);
-  backdrop-filter: blur(20px);
-  border: 1px solid var(--glass-border);
+/* Elemen yang memakai aksen ikut berganti warna dengan halus saat ganti mode */
+.accent-transition {
+  transition:
+    color 0.4s var(--ease-out),
+    background-color 0.4s var(--ease-out),
+    border-color 0.4s var(--ease-out);
 }
 
-.title-gradient {
-  background: linear-gradient(to right, #2563eb, #9333ea);
-  -webkit-background-clip: text;
-  background-clip: text;
-  -webkit-text-fill-color: transparent;
-  display: inline-block;
+/* ------------------------------------------------------------------
+   Jawaban Yuna: serif, nyaman dibaca panjang
+------------------------------------------------------------------- */
+.reply {
+  font-family: var(--font-serif);
+  font-size: 1.0625rem; /* 17px */
+  line-height: 1.7;
+  font-variation-settings: "opsz" 16;
+  color: var(--ink);
+  overflow-wrap: anywhere;
 }
-.sub-title {
-  color: var(--text-sub);
+.reply > :first-child {
+  margin-top: 0;
 }
-
-.icon-btn {
-  background: rgba(0, 0, 0, 0.05);
-  border: 1px solid var(--glass-border);
+.reply > :last-child {
+  margin-bottom: 0;
 }
-.dark .icon-btn {
-  background: rgba(255, 255, 255, 0.05);
+.reply :where(p, ul, ol, blockquote, pre, table) {
+  margin: 0.7em 0;
 }
-
-.mode-btn {
-  color: #64748b;
+.reply :where(h1, h2, h3, h4) {
+  font-weight: 600;
+  line-height: 1.3;
+  margin: 1.2em 0 0.4em;
+  font-variation-settings: "opsz" 36;
 }
-.dark .mode-btn {
-  color: rgba(255, 255, 255, 0.4);
+.reply h1 {
+  font-size: 1.5rem;
 }
-.mode-btn.active {
-  background: var(--accent);
-  color: white;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.3);
+.reply h2 {
+  font-size: 1.3rem;
 }
-
-.primary-btn {
-  background: linear-gradient(135deg, #2563eb, #4f46e5);
-  color: white;
+.reply h3 {
+  font-size: 1.12rem;
 }
-
-/* ---------- chat ---------- */
-.message-bubble {
-  border: 1px solid var(--glass-border);
-  animation: messageSlide 0.4s ease-out both;
+.reply :where(ul, ol) {
+  padding-left: 1.3em;
 }
-@keyframes messageSlide {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-.yuna-bubble {
-  background: var(--yuna-bubble-bg);
-  border-bottom-left-radius: 4px;
-}
-.user-bubble {
-  background: var(--user-bubble-bg);
-  border-bottom-right-radius: 4px;
-  border: none;
-}
-
-.yuna-content {
-  color: var(--yuna-text);
-  font-size: 0.875rem;
-  line-height: 1.6;
-}
-.yuna-content :where(p, ul, ol, pre, blockquote, table) {
-  margin: 0.5em 0;
-}
-.yuna-content :where(ul) {
+.reply ul {
   list-style: disc;
-  padding-left: 1.25em;
 }
-.yuna-content :where(ol) {
+.reply ol {
   list-style: decimal;
-  padding-left: 1.25em;
 }
-.yuna-content :where(a) {
+.reply li + li {
+  margin-top: 0.25em;
+}
+.reply li::marker {
+  color: var(--muted);
+}
+.reply strong {
+  font-weight: 650;
+}
+.reply a {
   color: var(--accent);
   text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
-.yuna-content :where(code) {
-  font-family: "JetBrains Mono", monospace;
-  font-size: 0.85em;
+.reply blockquote {
+  border-left: 2px solid var(--accent);
+  padding-left: 1em;
+  color: var(--muted);
 }
-.yuna-content :where(pre) {
-  background: rgba(0, 0, 0, 0.05);
-  padding: 12px;
+.reply hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 1.5em 0;
+}
+/* Ligatur dimatikan: "=>" harus tetap terbaca "=>" saat kode disalin/diketik ulang */
+.reply :where(pre, code) {
+  font-variant-ligatures: none;
+}
+.reply :not(pre) > code {
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+  padding: 0.12em 0.35em;
+  border-radius: 5px;
+  background: var(--accent-soft);
+}
+.reply pre {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  background: var(--surface);
+  border: 1px solid var(--line);
   border-radius: 12px;
+  padding: 14px 16px;
   overflow-x: auto;
 }
-.dark .yuna-content :where(pre) {
-  background: rgba(0, 0, 0, 0.4);
+.reply table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
 }
-.yuna-content :where(h1, h2, h3) {
-  font-weight: 700;
-  margin: 0.75em 0 0.25em;
-}
-
-.user-content {
-  color: var(--user-text);
-}
-
-.avatar-circle {
-  width: 42px;
-  height: 42px;
-  border-radius: 16px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-}
-.user-glow {
-  box-shadow: 0 4px 15px rgba(16, 185, 129, 0.1);
-}
-.yuna-glow {
-  box-shadow: 0 4px 15px rgba(37, 99, 235, 0.1);
+.reply :where(th, td) {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
 }
 
-.chat-scroll-area::-webkit-scrollbar {
-  width: 5px;
-}
-.chat-scroll-area::-webkit-scrollbar-track {
-  background: transparent;
-}
-.chat-scroll-area::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.1);
-  border-radius: 10px;
-}
-.dark .chat-scroll-area::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-}
-.chat-scroll-area::-webkit-scrollbar-thumb:hover {
+/* Kursor saat Yuna masih menulis: menempel di akhir baris terakhir */
+span.writing-caret::after,
+.reply.writing-caret > :last-child::after {
+  content: "";
+  display: inline-block;
+  width: 0.5em;
+  height: 1.05em;
+  margin-left: 2px;
+  vertical-align: -0.15em;
   background: var(--accent);
+  border-radius: 2px;
+  animation: caret 1s steps(2, start) infinite;
 }
-
-.chat-input {
-  color: var(--text-main);
-}
-.chat-input::placeholder {
-  color: var(--text-sub);
-  opacity: 0.5;
-}
-
-.upload-icon-btn {
-  color: var(--text-sub);
-  background: rgba(0, 0, 0, 0.03);
-}
-.dark .upload-icon-btn {
-  background: rgba(255, 255, 255, 0.03);
-}
-
-.typing-dot {
-  width: 5px;
-  height: 5px;
-  background: #3b82f6;
-  border-radius: 50%;
-  animation: typingPulse 1.4s infinite both;
-}
-.typing-dot:nth-child(2) {
-  animation-delay: 0.2s;
-}
-.typing-dot:nth-child(3) {
-  animation-delay: 0.4s;
-}
-@keyframes typingPulse {
-  0%,
-  80%,
-  100% {
-    transform: scale(0.7);
-    opacity: 0.3;
-  }
-  40% {
-    transform: scale(1.2);
-    opacity: 1;
+@keyframes caret {
+  to {
+    visibility: hidden;
   }
 }
 
-.file-preview-bar {
-  background: var(--glass-bg);
-  border: 1px solid var(--accent);
-  backdrop-filter: blur(10px);
-  animation: messageSlide 0.3s ease-out;
-}
-
-/* ---------- form (panel pengaturan) ---------- */
+/* ------------------------------------------------------------------
+   Form (sheet pengaturan)
+------------------------------------------------------------------- */
 .field {
-  background: var(--yuna-bubble-bg);
-  border: 1px solid var(--glass-border);
-  color: var(--text-main);
+  width: 100%;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
   border-radius: 10px;
-  padding: 8px 10px;
-  font-size: 13px;
+  padding: 9px 12px;
+  font-size: 14px;
   outline: none;
+  transition: border-color 0.2s;
 }
 .field:focus {
   border-color: var(--accent);
 }
-.chip {
-  border: 1px solid var(--glass-border);
-  color: var(--text-sub);
+.field::placeholder {
+  color: var(--muted);
+  opacity: 0.7;
 }
-.chip.active {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+
+/* Scrollbar tipis */
+.thin-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
 }
-.section-title {
-  font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.1em;
-  opacity: 0.6;
-  margin-bottom: 0.5rem;
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

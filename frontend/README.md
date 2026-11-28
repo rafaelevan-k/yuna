@@ -1,13 +1,13 @@
-# Yuna Frontend (Vue 3 + Vite + Tailwind v4)
+# Yuna Frontend (Vue 3 + Vite + Tailwind v4 + Motion + Lenis)
 
 ```
 src/
 ├── App.vue              # layout utama
 ├── api/client.js        # semua panggilan ke backend (+ parser SSE streaming)
-├── composables/         # useChat, useSettings, useSpeech, useTheme
-├── components/          # AppHeader, ChatMessage, ChatComposer, SettingsPanel, WelcomeScreen
+├── composables/         # useChat, useSettings, useSpeech, useTheme, useSmoothScroll (Lenis)
+├── components/          # TopBar, ModeSwitch, WelcomeScreen, ChatMessage, ChatComposer, SettingsSheet
 ├── utils/               # markdown (marked + DOMPurify), time
-└── assets/main.css      # style global & variabel tema
+└── assets/main.css      # token warna (tosca = Chat, kunyit = Coding), tipografi, gaya jawaban
 ```
 
 ```powershell

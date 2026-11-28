@@ -1,0 +1,343 @@
+<script setup>
+import { Check, FolderGit2, X } from "lucide-vue-next";
+import { AnimatePresence, motion } from "motion-v";
+import { computed, nextTick, reactive, ref, watch } from "vue";
+import { useEventListener } from "@vueuse/core";
+import { getRagStatus, indexProject, saveSettings } from "@/api/client";
+import { useSettings } from "@/composables/useSettings";
+
+const open = defineModel("open", { type: Boolean, default: false });
+const emit = defineEmits(["project-changed"]);
+const { settings, loadSettings, setSettings, isProviderReady } = useSettings();
+
+const loading = ref(false);
+const saving = ref(false);
+const error = ref("");
+const saved = ref(false);
+const panel = ref(null);
+
+const form = reactive({
+  model: { provider: "", model: "" },
+  tts: { engine: "", voice: "" },
+});
+const edits = reactive({}); // { [providerId]: { api_key, base_url, clear } }
+const configuring = ref("anthropic");
+const rag = reactive({ status: null, path: "", busy: false, error: "" });
+
+const providers = computed(() => settings.value?.providers ?? {});
+const providerIds = computed(() => Object.keys(providers.value));
+const ttsEngines = computed(() => settings.value?.tts_engines ?? {});
+const current = computed(() => providers.value[configuring.value]);
+
+function applyServer(data) {
+  setSettings(data);
+  form.model = { ...data.model };
+  form.tts = { ...data.tts };
+  for (const id of Object.keys(edits)) delete edits[id];
+  for (const [id, p] of Object.entries(data.providers)) {
+    edits[id] = { api_key: "", base_url: p.base_url || "", clear: false };
+  }
+}
+
+async function load() {
+  loading.value = true;
+  error.value = rag.error = "";
+  saved.value = false;
+  const data = await loadSettings();
+  if (data) {
+    applyServer(data);
+    configuring.value = data.model.provider;
+  } else {
+    error.value = "Backend Yuna belum bisa dihubungi. Jalankan backend dulu, lalu buka pengaturan lagi.";
+  }
+  rag.status = await getRagStatus().catch(() => null);
+  if (rag.status?.root) rag.path = rag.status.root;
+  loading.value = false;
+}
+
+watch(
+  open,
+  async (isOpen) => {
+    if (!isOpen) return;
+    await load();
+    await nextTick();
+    const el = panel.value?.$el ?? panel.value; // komponen motion → elemen DOM
+    el?.querySelector?.("section select")?.focus();
+  },
+  { immediate: true },
+);
+
+function onProviderChange() {
+  const m = form.model;
+  const p = providers.value[m.provider];
+  if (p && !p.models.includes(m.model)) m.model = p.default_model || "";
+  configuring.value = m.provider;
+}
+
+function onEngineChange() {
+  form.tts.voice = ttsEngines.value[form.tts.engine]?.default_voice ?? "";
+}
+
+function keyStatus(id) {
+  const p = providers.value[id];
+  if (!p) return "";
+  if (!p.key_configured) return p.needs_key ? "Belum ada API key" : "API key opsional";
+  return p.key_source === "env" ? `Dari env ${p.env_key}` : `Tersimpan (${p.key_masked})`;
+}
+
+async function save() {
+  saving.value = true;
+  error.value = "";
+  saved.value = false;
+  try {
+    const providerPatch = {};
+    const clear = [];
+    for (const [id, e] of Object.entries(edits)) {
+      const patch = {};
+      if (e.api_key.trim()) patch.api_key = e.api_key.trim();
+      if ((e.base_url || "") !== (providers.value[id].base_url || "")) patch.base_url = e.base_url.trim();
+      if (Object.keys(patch).length) providerPatch[id] = patch;
+      if (e.clear) clear.push(id);
+    }
+    applyServer(
+      await saveSettings({
+        model: form.model,
+        tts: form.tts,
+        providers: providerPatch,
+        clear_keys: clear,
+      }),
+    );
+    saved.value = true;
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    saving.value = false;
+  }
+}
+
+async function runIndex() {
+  if (!rag.path.trim() || rag.busy) return;
+  rag.busy = true;
+  rag.error = "";
+  try {
+    rag.status = await indexProject(rag.path.trim());
+    emit("project-changed", rag.status);
+  } catch (e) {
+    rag.error = e.message;
+  } finally {
+    rag.busy = false;
+  }
+}
+
+useEventListener(window, "keydown", (e) => {
+  if (open.value && e.key === "Escape") open.value = false;
+});
+
+const ease = [0.22, 1, 0.36, 1];
+</script>
+
+<template>
+  <AnimatePresence>
+    <!-- Wrapper motion supaya exit anak-anaknya sempat dimainkan sebelum dilepas -->
+    <motion.div
+      v-if="open"
+      key="settings"
+      class="fixed inset-0 z-50"
+      :exit="{ opacity: 1, transition: { duration: 0.45 } }"
+    >
+      <motion.div
+        class="absolute inset-0 bg-ink/25 backdrop-blur-[2px]"
+        :initial="{ opacity: 0 }"
+        :animate="{ opacity: 1 }"
+        :exit="{ opacity: 0 }"
+        :transition="{ duration: 0.25 }"
+        @click="open = false"
+      />
+      <motion.aside
+        ref="panel"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
+        class="thin-scroll absolute inset-y-0 right-0 flex w-full flex-col overflow-y-auto border-l border-line bg-paper sm:w-[440px]"
+        :initial="{ x: '100%' }"
+        :animate="{ x: 0 }"
+        :exit="{ x: '100%' }"
+        :transition="{ duration: 0.45, ease }"
+        data-lenis-prevent
+      >
+        <header class="sticky top-0 z-10 flex items-center justify-between bg-paper/90 px-6 py-5 backdrop-blur">
+          <h2 id="settings-title" class="font-serif text-[24px] font-medium tracking-[-0.01em]">Pengaturan</h2>
+          <button
+            class="grid h-9 w-9 place-items-center rounded-lg text-muted hover:bg-line/60 hover:text-ink"
+            aria-label="Tutup pengaturan"
+            @click="open = false"
+          >
+            <X :size="18" />
+          </button>
+        </header>
+
+        <p v-if="loading" class="px-6 text-sm text-muted">Memuat…</p>
+        <p v-else-if="!providerIds.length" class="px-6 text-sm text-danger">{{ error }}</p>
+
+        <div v-else class="flex flex-1 flex-col gap-9 px-6 pb-8">
+          <!-- Model (dipakai di mode Chat dan Coding) -->
+          <section aria-labelledby="s-model">
+            <h3 id="s-model" class="section-title">Model</h3>
+            <p class="section-hint">Dipakai untuk mode Chat dan Coding.</p>
+            <div class="mt-4 grid grid-cols-2 gap-2">
+              <select v-model="form.model.provider" class="field" aria-label="Provider" @change="onProviderChange">
+                <option v-for="id in providerIds" :key="id" :value="id">{{ providers[id].label }}</option>
+              </select>
+              <input
+                v-model="form.model.model"
+                :list="`models-${form.model.provider}`"
+                :placeholder="providers[form.model.provider]?.models.length ? '' : 'Nama model'"
+                aria-label="Nama model"
+                class="field"
+                spellcheck="false"
+              />
+              <p v-if="!isProviderReady(form.model.provider)" class="col-span-2 text-[12.5px] text-danger">
+                {{ providers[form.model.provider]?.label }} belum punya API key.
+                <button class="underline underline-offset-2" @click="configuring = form.model.provider">
+                  Isi sekarang
+                </button>
+              </p>
+            </div>
+            <datalist v-for="id in providerIds" :id="`models-${id}`" :key="id">
+              <option v-for="model in providers[id].models" :key="model" :value="model" />
+            </datalist>
+          </section>
+
+          <!-- Provider -->
+          <section aria-labelledby="s-provider">
+            <h3 id="s-provider" class="section-title">Provider & API key</h3>
+            <p class="section-hint">Key disimpan di PC kamu dan hanya dikirim ke provider-nya.</p>
+            <div class="mt-4 flex flex-col gap-3">
+              <select v-model="configuring" class="field" aria-label="Provider yang diatur">
+                <option v-for="id in providerIds" :key="id" :value="id">
+                  {{ providers[id].label }}{{ isProviderReady(id) ? " (siap)" : "" }}
+                </option>
+              </select>
+
+              <template v-if="current && edits[configuring]">
+                <label class="flex flex-col gap-1.5">
+                  <span class="flex justify-between text-[13px]">
+                    <span>API key</span>
+                    <span class="text-muted">{{ keyStatus(configuring) }}</span>
+                  </span>
+                  <input
+                    v-model="edits[configuring].api_key"
+                    type="password"
+                    autocomplete="off"
+                    spellcheck="false"
+                    :placeholder="
+                      current.key_configured ? 'Kosongkan untuk memakai key yang tersimpan' : 'Tempel API key'
+                    "
+                    class="field"
+                  />
+                </label>
+                <label v-if="current.key_source === 'saved'" class="flex items-center gap-2 text-[13px] text-muted">
+                  <input v-model="edits[configuring].clear" type="checkbox" class="accent-[var(--accent)]" />
+                  Hapus key yang tersimpan
+                </label>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-[13px]">Base URL{{ current.default_base_url ? "" : " (wajib)" }}</span>
+                  <input
+                    v-model="edits[configuring].base_url"
+                    spellcheck="false"
+                    :placeholder="current.default_base_url || 'https://api.contoh.com/v1'"
+                    class="field"
+                  />
+                  <span class="text-[12px] text-muted">
+                    Kosongkan untuk memakai alamat bawaan. Harus https, kecuali localhost.
+                  </span>
+                </label>
+              </template>
+            </div>
+          </section>
+
+          <!-- Suara -->
+          <section aria-labelledby="s-voice">
+            <h3 id="s-voice" class="section-title">Suara</h3>
+            <p class="section-hint">{{ ttsEngines[form.tts.engine]?.note }}</p>
+            <div class="mt-4 grid grid-cols-2 gap-2">
+              <select v-model="form.tts.engine" class="field" aria-label="Engine suara" @change="onEngineChange">
+                <option v-for="(e, id) in ttsEngines" :key="id" :value="id">{{ e.label }}</option>
+              </select>
+              <select v-model="form.tts.voice" class="field" aria-label="Pilihan suara">
+                <option v-for="v in ttsEngines[form.tts.engine]?.voices ?? []" :key="v" :value="v">{{ v }}</option>
+              </select>
+            </div>
+          </section>
+
+          <div class="flex items-center justify-end gap-3">
+            <p v-if="error" class="mr-auto text-[13px] text-danger">{{ error }}</p>
+            <AnimatePresence>
+              <motion.span
+                v-if="saved"
+                class="accent-transition flex items-center gap-1 text-[13px] text-accent"
+                :initial="{ opacity: 0, x: 6 }"
+                :animate="{ opacity: 1, x: 0 }"
+                :exit="{ opacity: 0 }"
+              >
+                <Check :size="15" /> Tersimpan
+              </motion.span>
+            </AnimatePresence>
+            <button
+              class="accent-transition rounded-xl bg-accent px-5 py-2.5 text-[14px] font-medium text-accent-ink disabled:opacity-60"
+              :disabled="saving"
+              @click="save"
+            >
+              {{ saving ? "Menyimpan…" : "Simpan pengaturan" }}
+            </button>
+          </div>
+
+          <!-- Project (RAG) -->
+          <section aria-labelledby="s-project" class="border-t border-line pt-8">
+            <h3 id="s-project" class="section-title">Project untuk mode Coding</h3>
+            <p class="section-hint">
+              Yuna membaca potongan kode yang relevan dari folder ini setiap kamu bertanya di mode Coding.
+            </p>
+            <div v-if="rag.status?.indexed" class="mt-4 flex items-start gap-3 rounded-xl bg-surface p-3.5">
+              <FolderGit2 :size="18" :stroke-width="1.75" class="mt-0.5 shrink-0 text-[var(--kunyit)]" />
+              <div class="min-w-0 text-[13.5px]">
+                <p class="truncate" :title="rag.status.root">{{ rag.status.root }}</p>
+                <p class="text-muted">{{ rag.status.files }} file, {{ rag.status.chunks }} potongan kode</p>
+              </div>
+            </div>
+            <form class="mt-3 flex gap-2" @submit.prevent="runIndex">
+              <input
+                v-model="rag.path"
+                class="field flex-1"
+                spellcheck="false"
+                placeholder="E:\Project\AppKamu"
+                aria-label="Path folder project"
+              />
+              <button
+                type="submit"
+                class="shrink-0 rounded-xl border border-line px-4 text-[14px] hover:bg-surface disabled:opacity-50"
+                :disabled="rag.busy || !rag.path.trim()"
+              >
+                {{ rag.busy ? "Membaca…" : rag.status?.indexed ? "Index ulang" : "Index" }}
+              </button>
+            </form>
+            <p v-if="rag.error" class="mt-2 text-[13px] text-danger">{{ rag.error }}</p>
+          </section>
+        </div>
+      </motion.aside>
+    </motion.div>
+  </AnimatePresence>
+</template>
+
+<style scoped>
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.section-hint {
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+</style>

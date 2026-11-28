@@ -35,6 +35,7 @@ export function useChat(mode) {
         role: m.role === "assistant" ? "yuna" : "user",
         text: m.content,
         time: formatTime(m.timestamp),
+        restored: true, // tidak perlu animasi masuk
       }));
     } catch {
       // backend belum jalan: biarkan kosong, error akan terlihat saat mengirim pesan

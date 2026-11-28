@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import { getSettings } from "@/api/client";
 
 // State bersama (singleton) supaya header, panel, dan chat membaca data yang sama.
@@ -29,6 +29,5 @@ export function useSettings() {
     loadSettings,
     isProviderReady,
     setSettings: (s) => (settings.value = s),
-    modelFor: (mode) => computed(() => settings.value?.[mode]?.model || ""),
   };
 }

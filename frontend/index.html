@@ -1,13 +1,19 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="id">
   <head>
-    <meta charset="UTF-8">
-    <link rel="icon" href="/favicon.ico">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Yuna AI — Future Personal Assistant</title>
-    <style>
-      body { background-color: #0a0a0f; margin: 0; }
-    </style>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/favicon.ico" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Yuna</title>
+    <script>
+      // Pasang tema & mode sebelum render pertama supaya tidak berkedip
+      (function () {
+        var d = localStorage.getItem("yuna_dark");
+        var dark = d === null ? matchMedia("(prefers-color-scheme: dark)").matches : d === "true";
+        document.documentElement.classList.toggle("dark", dark);
+        document.documentElement.dataset.mode = localStorage.getItem("yuna_mode") || "chat";
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>
