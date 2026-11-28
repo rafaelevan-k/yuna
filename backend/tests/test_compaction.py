@@ -27,7 +27,7 @@ def summarizer(monkeypatch):
 def llm(monkeypatch):
     seen = []
 
-    def fake(provider, model, system, messages, mode):
+    def fake(provider, model, system, messages, mode, **kw):
         seen.append({"system": system, "messages": messages})
         yield "jawaban " + "j" * 900
 

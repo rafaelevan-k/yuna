@@ -98,7 +98,7 @@ def test_same_model_for_both_modes(client, monkeypatch):
     client.post("/api/settings", json={"model": {"provider": "deepseek", "model": "deepseek-flash"}})
     used = []
 
-    def fake(provider, model, system, messages, mode):
+    def fake(provider, model, system, messages, mode, **kw):
         used.append((provider, model, mode))
         yield "ok"
 

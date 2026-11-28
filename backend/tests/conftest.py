@@ -32,6 +32,10 @@ def data_dir(tmp_path, monkeypatch):
     from app.services.chat import compaction
 
     monkeypatch.setattr(compaction, "run_in_background", lambda fn: None)
+    from app.services.chat import titles
+
+    monkeypatch.setattr(titles, "run_in_background", lambda fn: None)
+    titles._pending.clear()
     compaction._compacting.clear()
     yield tmp_path / "data"
     get_settings.cache_clear()

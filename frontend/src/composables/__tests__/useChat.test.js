@@ -1,13 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 
 vi.mock("@/api/client", () => ({
+  getContextUsage: vi.fn(),
   getHistory: vi.fn(),
   streamChat: vi.fn(),
   uploadFile: vi.fn(),
 }));
 
-import { getHistory, streamChat, uploadFile } from "@/api/client";
+import { getContextUsage, getHistory, streamChat, uploadFile } from "@/api/client";
 import { useChat } from "@/composables/useChat";
 
 beforeEach(() => {
@@ -70,7 +71,7 @@ describe("useChat", () => {
       ],
     });
     const { messages, loadHistory, newChat } = useChat(ref("chat"));
-    const oldSession = localStorage.getItem("yuna_session_id");
+    const oldSession = localStorage.getItem("yuna_session_chat");
 
     await loadHistory();
     expect(messages.value.map((m) => [m.role, m.text])).toEqual([
@@ -81,6 +82,73 @@ describe("useChat", () => {
 
     newChat();
     expect(messages.value).toEqual([]);
-    expect(localStorage.getItem("yuna_session_id")).not.toBe(oldSession);
+    expect(localStorage.getItem("yuna_session_chat")).not.toBe(oldSession);
+  });
+
+  it("keeps a separate session per mode and migrates the old key", async () => {
+    localStorage.setItem("yuna_session_id", "lama");
+    getHistory.mockResolvedValue({ messages: [] });
+    const mode = ref("chat");
+    const { sessionId } = useChat(mode);
+    expect(sessionId.value).toBe("lama"); // sesi lama jadi milik mode chat
+
+    mode.value = "coding";
+    await nextTick();
+    const codingId = sessionId.value;
+    expect(codingId).not.toBe("lama");
+    expect(localStorage.getItem("yuna_session_coding")).toBe(codingId);
+
+    mode.value = "chat";
+    await nextTick();
+    expect(sessionId.value).toBe("lama");
+  });
+
+  it("opens a session from history and ignores stale responses", async () => {
+    let resolveOld;
+    getHistory.mockImplementationOnce(() => new Promise((r) => (resolveOld = r)));
+    const { sessionId, messages, loadHistory, openSession } = useChat(ref("chat"));
+    const pendingOld = loadHistory();
+
+    getHistory.mockResolvedValueOnce({
+      messages: [{ role: "user", content: "sesi B", timestamp: "2026-11-28T10:00:00" }],
+    });
+    await openSession("sesi-b");
+    resolveOld({ messages: [{ role: "user", content: "sesi A", timestamp: "2026-11-28T09:00:00" }] });
+    await pendingOld;
+
+    expect(sessionId.value).toBe("sesi-b");
+    expect(messages.value.map((m) => m.text)).toEqual(["sesi B"]);
+  });
+
+  it("calls onReplyDone after a successful reply only", async () => {
+    const done = vi.fn();
+    streamChat.mockResolvedValueOnce();
+    const { send } = useChat(ref("chat"), { onReplyDone: done });
+    await send("halo");
+    expect(done).toHaveBeenCalledTimes(1);
+
+    streamChat.mockRejectedValueOnce(new Error("gagal"));
+    await send("lagi");
+    expect(done).toHaveBeenCalledTimes(1);
+  });
+
+  it("tracks context usage from the reply and from the context endpoint", async () => {
+    getContextUsage.mockResolvedValue({ used: 800, limit: 1000000, estimated: true });
+    getHistory.mockResolvedValue({ messages: [] });
+    streamChat.mockImplementationOnce(async (_req, onChunk, _signal, onUsage) => {
+      onChunk("ok");
+      onUsage({ used: 1500, limit: 1000000, estimated: false });
+    });
+    const { contextUsage, loadHistory, send, newChat } = useChat(ref("chat"));
+
+    await loadHistory();
+    await Promise.resolve();
+    expect(contextUsage.value).toEqual({ used: 800, limit: 1000000, estimated: true });
+
+    await send("halo");
+    expect(contextUsage.value).toEqual({ used: 1500, limit: 1000000, estimated: false });
+
+    newChat();
+    expect(contextUsage.value).toBeNull(); // dihitung ulang untuk sesi baru
   });
 });

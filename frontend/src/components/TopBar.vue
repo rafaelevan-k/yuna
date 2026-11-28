@@ -1,14 +1,14 @@
 <script setup>
-import { Moon, Settings2, SquarePen, Sun } from "lucide-vue-next";
+import { Moon, PanelLeftOpen, Settings2, SquarePen, Sun } from "lucide-vue-next";
 import ModeSwitch from "@/components/ModeSwitch.vue";
 import { useTheme } from "@/composables/useTheme";
 
 defineProps({
-  model: { type: String, default: "" },
   raised: { type: Boolean, default: false },
+  sidebarOpen: { type: Boolean, default: false },
 });
 const mode = defineModel("mode", { type: String, required: true });
-const emit = defineEmits(["open-settings", "new-chat"]);
+const emit = defineEmits(["open-settings", "new-chat", "toggle-sidebar"]);
 
 const { isDark, toggleTheme } = useTheme();
 </script>
@@ -18,18 +18,31 @@ const { isDark, toggleTheme } = useTheme();
     class="relative z-20 border-b transition-colors duration-300"
     :class="raised ? 'border-line bg-paper/85 backdrop-blur-md' : 'border-transparent bg-paper'"
   >
-    <div class="mx-auto flex h-16 max-w-[760px] items-center gap-3 px-4 sm:px-6">
-      <div class="flex min-w-0 items-baseline gap-2.5">
-        <span class="font-serif text-[26px] leading-none font-semibold tracking-[-0.02em]">Yuna</span>
-        <span v-if="model" class="hidden truncate text-[12.5px] text-muted sm:inline" :title="`Model: ${model}`">
-          {{ model }}
-        </span>
-      </div>
+    <!-- Sidebar tersembunyi: tombol buka menempati posisi sidebar di pojok kiri jendela -->
+    <button
+      v-if="!sidebarOpen"
+      class="icon-button absolute top-1/2 left-3 -translate-y-1/2"
+      title="Tampilkan riwayat"
+      aria-label="Tampilkan riwayat"
+      @click="emit('toggle-sidebar')"
+    >
+      <PanelLeftOpen :size="18" :stroke-width="1.75" />
+    </button>
 
+    <div
+      class="mx-auto flex h-16 max-w-[760px] items-center gap-3 pr-4 sm:pr-6"
+      :class="sidebarOpen ? 'pl-4 sm:pl-6' : 'pl-14 sm:pl-16'"
+    >
       <div class="ml-auto flex items-center gap-1.5">
         <ModeSwitch v-model="mode" />
         <span class="mx-1 h-5 w-px bg-line" aria-hidden="true" />
-        <button class="icon-button" title="Chat baru" aria-label="Chat baru" @click="emit('new-chat')">
+        <button
+          v-if="!sidebarOpen"
+          class="icon-button"
+          title="Chat baru"
+          aria-label="Chat baru"
+          @click="emit('new-chat')"
+        >
           <SquarePen :size="18" :stroke-width="1.75" />
         </button>
         <button class="icon-button" title="Pengaturan" aria-label="Pengaturan" @click="emit('open-settings')">

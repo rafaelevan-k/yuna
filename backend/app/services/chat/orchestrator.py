@@ -7,6 +7,7 @@ Alur utama satu pesan chat, dikirim ke frontend sebagai Server-Sent Events.
                              anggaran token) + pesan user yang diberi <konteks>
                              → stream dari LLM
 """
+import json
 import logging
 import threading
 import time
@@ -14,7 +15,7 @@ from typing import Iterator
 
 from app.core.config import get_settings
 from app.services import memory
-from app.services.chat import compaction
+from app.services.chat import compaction, titles
 from app.services.chat.budget import Budget, estimate_tokens, fit_history, output_reserve
 from app.services.chat.context import build_system_prompt, build_turn_context, with_turn_context
 from app.services.chat.intents import detect_file_intent
@@ -94,11 +95,44 @@ def _requested_file(session_id: str, message: str) -> tuple[str, list[dict]] | N
 
 
 # ------------------------------------------------------------------ alur
-def _direct_reply(session_id: str, message: str, reply: str) -> Iterator[str]:
+def _direct_reply(session_id: str, mode: str, message: str, reply: str) -> Iterator[str]:
     memory.add_message(session_id, "user", message)
     memory.add_message(session_id, "assistant", reply)
+    memory.touch_session(session_id, mode, message)
     yield sse(reply)
     yield END_EVENT
+
+
+# ------------------------------------------------------------------ pemakaian konteks
+def _context_after_reply(session_id, usage, system, messages, reply, context_tokens) -> dict:
+    """Token konteks percakapan setelah jawaban ini (angka asli provider kalau ada)."""
+    if usage.get("input"):
+        used = usage["input"] + usage.get("output", 0)
+        memory.set_context_used(session_id, used)
+        return {"used": used, "limit": context_tokens, "estimated": False}
+    used = estimate_tokens(system) + sum(estimate_tokens(m["content"]) for m in messages) + estimate_tokens(reply)
+    memory.set_context_used(session_id, None)
+    return {"used": used, "limit": context_tokens, "estimated": True}
+
+
+def context_usage(session_id: str, mode: str) -> dict:
+    """Pemakaian konteks sesi untuk UI: angka terakhir dari provider, atau perkiraan."""
+    cfg = get_model_config()
+    try:
+        context_tokens = get_provider_config(cfg["provider"])["context_tokens"]
+    except SettingsError:
+        context_tokens = 32_000
+    stored = memory.get_context_used(session_id)
+    if stored:
+        return {"used": stored, "limit": context_tokens, "estimated": False}
+
+    summary, upto = memory.get_summary(session_id) if is_auto_compact() else ("", 0)
+    history = fit_history(
+        memory.get_history(session_id, limit=get_settings().history_limit, after_id=upto),
+        get_settings().history_token_budget,
+    )
+    used = estimate_tokens(build_system_prompt(mode, summary)) + sum(estimate_tokens(m["content"]) for m in history)
+    return {"used": used, "limit": context_tokens, "estimated": True}
 
 
 def chat_stream(message: str, mode: str, session_id: str) -> Iterator[str]:
@@ -117,7 +151,7 @@ def _chat(message: str, mode: str, session_id: str) -> Iterator[str]:
     # 1️⃣ Perintah buka app / path
     result = handle_open_command(message)
     if result is not None:
-        yield from _direct_reply(session_id, message, result)
+        yield from _direct_reply(session_id, mode, message, result)
         return
 
     # 2️⃣ Daftar file
@@ -126,7 +160,7 @@ def _chat(message: str, mode: str, session_id: str) -> Iterator[str]:
         files = list_uploaded_files()
         reply = ("File yang sudah diupload:\n" + "\n".join(f"- {f}" for f in files)) if files \
             else "Belum ada file yang diupload, Revs."
-        yield from _direct_reply(session_id, message, reply)
+        yield from _direct_reply(session_id, mode, message, reply)
         return
 
     # 3️⃣ LLM
@@ -156,8 +190,9 @@ def _chat(message: str, mode: str, session_id: str) -> Iterator[str]:
     messages = build_messages(history, with_turn_context(turn_context, message), images)
 
     full_reply = ""
+    usage: dict = {}
     try:
-        for chunk in stream_reply(cfg["provider"], cfg["model"], system, messages, mode):
+        for chunk in stream_reply(cfg["provider"], cfg["model"], system, messages, mode, usage=usage):
             full_reply += chunk
             yield sse(chunk)
     except ProviderError as e:
@@ -175,6 +210,10 @@ def _chat(message: str, mode: str, session_id: str) -> Iterator[str]:
         # giliran berikutnya identik dan bisa dibaca dari cache.
         memory.add_message(session_id, "user", message)
         memory.add_message(session_id, "assistant", full_reply)
+        memory.touch_session(session_id, mode, message)
+        yield sse(json.dumps(_context_after_reply(session_id, usage, system, messages, full_reply, context_tokens)),
+                  event="usage")
+        titles.maybe_title_async(session_id, cfg["provider"], cfg["model"])
         if auto_compact:
             compaction.maybe_compact_async(session_id, cfg["provider"], cfg["model"], context_tokens)
     yield END_EVENT

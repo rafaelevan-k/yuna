@@ -24,6 +24,28 @@ class HistoryResponse(BaseModel):
     messages: list[HistoryMessage]
 
 
+class ContextUsage(BaseModel):
+    used: int
+    limit: int
+    estimated: bool
+
+
+class SessionInfo(BaseModel):
+    id: str
+    title: str
+    title_source: Literal["auto", "smart", "manual"]
+    updated_at: str
+    message_count: int
+
+
+class SessionList(BaseModel):
+    sessions: list[SessionInfo]
+
+
+class RenameSession(BaseModel):
+    title: str = Field(..., min_length=1, max_length=60)
+
+
 # ---------------------------------------------------------------- files
 class UploadResponse(BaseModel):
     filename: str

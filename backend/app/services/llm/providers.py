@@ -80,7 +80,9 @@ def _log_anthropic_usage(model: str, usage) -> None:
     )
 
 
-def _stream_anthropic(cfg: dict, model: str, system: str, messages: list[dict], mode: str) -> Iterable[str]:
+def _stream_anthropic(
+    cfg: dict, model: str, system: str, messages: list[dict], mode: str, usage: dict
+) -> Iterable[str]:
     import anthropic
 
     if not cfg["api_key"]:
@@ -110,6 +112,13 @@ def _stream_anthropic(cfg: dict, model: str, system: str, messages: list[dict], 
                 yield text
             final = stream.get_final_message()
         _log_anthropic_usage(model, final.usage)
+        if final.usage:
+            u = final.usage
+            usage["input"] = (
+                u.input_tokens + (getattr(u, "cache_read_input_tokens", 0) or 0)
+                + (getattr(u, "cache_creation_input_tokens", 0) or 0)
+            )
+            usage["output"] = u.output_tokens
         if final.stop_reason == "refusal":
             yield "\n\n_(Maaf Revs, permintaan ini ditolak oleh model.)_"
         elif final.stop_reason == "max_tokens":
@@ -160,7 +169,9 @@ def _log_openai_usage(model: str, usage) -> None:
     )
 
 
-def _stream_openai_compatible(cfg: dict, model: str, system: str, messages: list[dict], mode: str) -> Iterable[str]:
+def _stream_openai_compatible(
+    cfg: dict, model: str, system: str, messages: list[dict], mode: str, usage: dict
+) -> Iterable[str]:
     """OpenAI dan semua layanan yang meniru API-nya (DeepSeek, Groq, Ollama, dll)."""
     import openai
 
@@ -185,6 +196,8 @@ def _stream_openai_compatible(cfg: dict, model: str, system: str, messages: list
         for chunk in stream:
             if chunk.usage:
                 _log_openai_usage(model, chunk.usage)
+                usage["input"] = chunk.usage.prompt_tokens
+                usage["output"] = chunk.usage.completion_tokens
             if not chunk.choices:
                 continue
             delta = chunk.choices[0].delta
@@ -208,16 +221,20 @@ def _stream_openai_compatible(cfg: dict, model: str, system: str, messages: list
 
 
 # ======================================================================
-def stream_reply(provider: str, model: str, system: str, messages: list[dict], mode: str) -> Generator[str, None, None]:
+def stream_reply(
+    provider: str, model: str, system: str, messages: list[dict], mode: str, usage: dict | None = None
+) -> Generator[str, None, None]:
+    """usage (opsional) diisi {'input', 'output'} dari provider setelah stream selesai."""
+    usage = usage if usage is not None else {}
     try:
         cfg = get_provider_config(provider)
     except SettingsError as e:
         raise ProviderError(str(e))
 
     if cfg["kind"] == "anthropic":
-        yield from _stream_anthropic(cfg, model, system, messages, mode)
+        yield from _stream_anthropic(cfg, model, system, messages, mode, usage)
     elif cfg["kind"] == "openai_compatible":
-        yield from _stream_openai_compatible(cfg, model, system, messages, mode)
+        yield from _stream_openai_compatible(cfg, model, system, messages, mode, usage)
     else:
         raise ProviderError(f"Jenis provider '{cfg['kind']}' tidak didukung.")
 
@@ -261,6 +278,8 @@ def complete(provider: str, model: str, system: str, prompt: str, max_tokens: in
         res = client.chat.completions.create(
             model=model,
             messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            # Tugas ringan (ringkasan, judul): pakai pengaturan mode chat, mis. tanpa thinking DeepSeek
+            **({"extra_body": extra} if (extra := (cfg.get("extra_body") or {}).get("chat")) else {}),
         )
     except openai.APIError as e:
         raise ProviderError(f"Gagal memanggil {cfg['label']}: {e}") from e

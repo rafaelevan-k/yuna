@@ -47,7 +47,7 @@ def test_build_messages_normalizes_roles():
 def fake_llm(monkeypatch):
     calls = []
 
-    def _stream(provider, model, system, messages, mode):
+    def _stream(provider, model, system, messages, mode, **kw):
         calls.append({"provider": provider, "model": model, "system": system, "messages": messages})
         yield "Halo "
         yield "Revs!"

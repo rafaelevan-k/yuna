@@ -11,7 +11,7 @@ from app.services.llm import providers
 def calls(monkeypatch):
     seen = []
 
-    def fake(provider, model, system, messages, mode):
+    def fake(provider, model, system, messages, mode, **kw):
         seen.append({"system": system, "messages": [dict(m) for m in messages]})
         yield "oke"
 

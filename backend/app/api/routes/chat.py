@@ -1,11 +1,11 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Query
 from fastapi.responses import StreamingResponse
 
-from app.schemas import SESSION_ID, ChatRequest, HistoryResponse
+from app.schemas import SESSION_ID, ChatRequest, ContextUsage, HistoryResponse
 from app.services import memory
-from app.services.chat.orchestrator import chat_stream
+from app.services.chat.orchestrator import chat_stream, context_usage
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -26,6 +26,12 @@ def stream(req: ChatRequest) -> StreamingResponse:
 def history(session_id: SessionId, limit: Annotated[int, Query(ge=1, le=500)] = 200):
     """Riwayat percakapan satu sesi, untuk ditampilkan lagi setelah halaman di-refresh."""
     return {"messages": memory.list_messages(session_id, limit)}
+
+
+@router.get("/context", response_model=ContextUsage)
+def context(session_id: SessionId, mode: Annotated[Literal["chat", "coding"], Query()] = "chat"):
+    """Token konteks yang terpakai sesi ini dibanding batas konteks model."""
+    return context_usage(session_id, mode)
 
 
 @router.delete("/history", status_code=204)

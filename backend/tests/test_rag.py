@@ -58,7 +58,7 @@ def test_coding_mode_gets_project_context(project, monkeypatch):
     rag.index_project(project)
     seen = {}
 
-    def fake(provider, model, system, messages, mode):
+    def fake(provider, model, system, messages, mode, **kw):
         seen["messages"] = messages
         yield "ok"
 

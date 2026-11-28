@@ -91,6 +91,7 @@ def compact(session_id: str, provider: str, model: str, context_tokens: int) -> 
         return False
 
     memory.set_summary(session_id, new_summary, older[-1]["id"])
+    memory.set_context_used(session_id, None)  # riwayat mengecil → hitung ulang
     logger.info(
         "Auto compact sesi %s: %d pesan diringkas (≈%d → ≈%d token)",
         session_id, len(older),

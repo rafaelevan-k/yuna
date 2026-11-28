@@ -42,7 +42,7 @@ export const mediaUrl = (path) => `${API_BASE}${path}`;
  * Kirim pesan dan baca jawaban sebagai Server-Sent Events.
  * (EventSource hanya bisa GET, jadi parsing dilakukan manual dari fetch POST.)
  */
-export async function streamChat({ message, mode, sessionId }, onChunk, signal) {
+export async function streamChat({ message, mode, sessionId }, onChunk, signal, onUsage) {
   let res;
   try {
     res = await fetch(`${API_BASE}/api/chat/stream`, {
@@ -70,6 +70,10 @@ export async function streamChat({ message, mode, sessionId }, onChunk, signal) 
     for (const { event, data } of parser.push(decoder.decode(value, { stream: true }))) {
       if (event === "end") return;
       if (event === "error") throw new ApiError(data, res.status);
+      if (event === "usage") {
+        onUsage?.(JSON.parse(data));
+        continue;
+      }
       onChunk(data);
     }
   }
@@ -107,7 +111,17 @@ export function createSSEParser() {
   };
 }
 
+/** { used, limit, estimated }: token konteks sesi dibanding batas konteks model. */
+export const getContextUsage = (sessionId, mode) =>
+  request(`/api/chat/context?session_id=${encodeURIComponent(sessionId)}&mode=${encodeURIComponent(mode)}`);
+
 export const getHistory = (sessionId) => request(`/api/chat/history?session_id=${encodeURIComponent(sessionId)}`);
+
+// ------------------------------------------------------------------ sessions
+export const listSessions = (mode) => request(`/api/sessions?mode=${encodeURIComponent(mode)}`);
+export const renameSession = (id, title) =>
+  request(`/api/sessions/${encodeURIComponent(id)}`, { method: "PATCH", json: { title } });
+export const deleteSession = (id) => request(`/api/sessions/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 // ------------------------------------------------------------------ files
 export function uploadFile(file) {

@@ -1,35 +1,50 @@
-import { computed, ref } from "vue";
-import { getHistory, streamChat, uploadFile } from "@/api/client";
+import { computed, ref, watch } from "vue";
+import { getContextUsage, getHistory, streamChat, uploadFile } from "@/api/client";
 import { nowTime } from "@/utils/time";
 
-const SESSION_KEY = "yuna_session_id";
+const LEGACY_KEY = "yuna_session_id";
+const keyFor = (mode) => `yuna_session_${mode}`;
 
-function storedSessionId() {
-  let id = localStorage.getItem(SESSION_KEY);
-  if (!id) {
-    id = crypto.randomUUID();
-    localStorage.setItem(SESSION_KEY, id);
-  }
+/** Sesi aktif disimpan per mode, jadi Chat dan Coding punya percakapan masing-masing. */
+function storedSessionId(mode) {
+  let id = localStorage.getItem(keyFor(mode));
+  // Versi lama memakai satu sesi untuk semua mode → jadikan milik mode chat
+  if (!id && mode === "chat") id = localStorage.getItem(LEGACY_KEY);
+  if (!id) id = crypto.randomUUID();
+  localStorage.setItem(keyFor(mode), id);
   return id;
 }
 
 const formatTime = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
-export function useChat(mode) {
-  const sessionId = ref(storedSessionId());
+export function useChat(mode, { onReplyDone } = {}) {
+  const sessionId = ref(storedSessionId(mode.value));
   const messages = ref([]);
   const controller = ref(null);
   const isStreaming = computed(() => controller.value !== null);
+  const contextUsage = ref(null); // { used, limit, estimated }
+
+  async function refreshContext() {
+    const requested = sessionId.value;
+    try {
+      const usage = await getContextUsage(requested, mode.value);
+      if (sessionId.value === requested) contextUsage.value = usage;
+    } catch {
+      // backend belum jalan
+    }
+  }
 
   const push = (role, text, extra = {}) => {
     messages.value.push({ id: crypto.randomUUID(), role, text, time: nowTime(), ...extra });
     return messages.value[messages.value.length - 1];
   };
 
-  /** Tampilkan lagi percakapan sesi ini (riwayatnya tersimpan di backend). */
+  /** Tampilkan percakapan sesi aktif (riwayatnya tersimpan di backend). */
   async function loadHistory() {
+    const requested = sessionId.value;
     try {
-      const { messages: saved } = await getHistory(sessionId.value);
+      const { messages: saved } = await getHistory(requested);
+      if (sessionId.value !== requested) return; // user sudah pindah sesi
       messages.value = saved.map((m) => ({
         id: crypto.randomUUID(),
         role: m.role === "assistant" ? "yuna" : "user",
@@ -37,6 +52,7 @@ export function useChat(mode) {
         time: formatTime(m.timestamp),
         restored: true, // tidak perlu animasi masuk
       }));
+      refreshContext();
     } catch {
       // backend belum jalan: biarkan kosong, error akan terlihat saat mengirim pesan
     }
@@ -52,7 +68,9 @@ export function useChat(mode) {
         { message: text, mode: mode.value, sessionId: sessionId.value },
         (chunk) => (reply.text += chunk),
         controller.value.signal,
+        (usage) => (contextUsage.value = usage),
       );
+      onReplyDone?.(sessionId.value);
     } catch (err) {
       reply.failed = true;
       const note = err.name === "AbortError" ? "_(dihentikan)_" : `⚠️ ${err.message}`;
@@ -91,13 +109,47 @@ export function useChat(mode) {
 
   const stop = () => controller.value?.abort();
 
-  /** Mulai percakapan baru. Riwayat lama tetap tersimpan di backend. */
-  function newChat() {
+  function activate(id) {
     stop();
-    sessionId.value = crypto.randomUUID();
-    localStorage.setItem(SESSION_KEY, sessionId.value);
+    sessionId.value = id;
+    localStorage.setItem(keyFor(mode.value), id);
     messages.value = [];
+    contextUsage.value = null;
+    refreshContext();
   }
 
-  return { messages, isStreaming, send, retry, stop, newChat, loadHistory };
+  /** Buka sesi dari riwayat. */
+  async function openSession(id) {
+    if (id === sessionId.value) return;
+    activate(id);
+    await loadHistory();
+  }
+
+  /** Mulai percakapan baru. Riwayat lama tetap tersimpan di backend. */
+  function newChat() {
+    activate(crypto.randomUUID());
+  }
+
+  // Pindah mode → buka sesi terakhir di mode itu
+  watch(mode, (m) => {
+    stop();
+    sessionId.value = storedSessionId(m);
+    messages.value = [];
+    contextUsage.value = null;
+    loadHistory();
+  });
+
+  return {
+    sessionId,
+    messages,
+    isStreaming,
+    contextUsage,
+    refreshContext,
+    send,
+    retry,
+    stop,
+    newChat,
+    openSession,
+    loadHistory,
+  };
 }

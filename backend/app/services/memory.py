@@ -1,4 +1,5 @@
-"""Riwayat percakapan per sesi + ringkasan hasil auto compact (SQLite)."""
+"""Riwayat percakapan per sesi, daftar sesi, dan ringkasan auto compact (SQLite)."""
+import re
 import sqlite3
 from contextlib import closing
 from datetime import datetime
@@ -15,6 +16,18 @@ CREATE TABLE IF NOT EXISTS session_messages (
 );
 CREATE INDEX IF NOT EXISTS idx_session_messages_session ON session_messages(session_id, id);
 
+-- Daftar sesi untuk sidebar. title_source: auto (dari pesan pertama),
+-- smart (dibuat model), manual (diganti user, tidak pernah ditimpa).
+CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    mode TEXT NOT NULL DEFAULT 'chat',
+    title TEXT NOT NULL,
+    title_source TEXT NOT NULL DEFAULT 'auto',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_sessions_mode_updated ON sessions(mode, updated_at);
+
 -- Ringkasan pesan lama. Pesan dengan id <= upto_id sudah terwakili ringkasan,
 -- jadi tidak dikirim lagi ke model (tetap tersimpan & tampil di UI).
 CREATE TABLE IF NOT EXISTS session_summaries (
@@ -26,12 +39,25 @@ CREATE TABLE IF NOT EXISTS session_summaries (
 """
 
 
+_CHAT_ROLES = "('user', 'assistant')"
+
+
 def _connect() -> sqlite3.Connection:
     path = get_settings().session_db_path
     path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(path, timeout=10)
     conn.executescript(_SCHEMA)
+    _migrate(conn)
     return conn
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Tambah kolom baru ke database lama tanpa menghapus data."""
+    columns = {row[1] for row in conn.execute("PRAGMA table_info(sessions)")}
+    if "context_used" not in columns:
+        # Token konteks terakhir yang dilaporkan provider (NULL = belum ada / perlu dihitung ulang)
+        conn.execute("ALTER TABLE sessions ADD COLUMN context_used INTEGER")
+        conn.commit()
 
 
 def add_message(session_id: str, role: str, content: str) -> None:
@@ -56,10 +82,12 @@ def get_history(session_id: str, limit: int = 20, after_id: int = 0, with_ids: b
 
 
 def list_messages(session_id: str, limit: int = 200) -> list[dict[str, str]]:
-    """Semua pesan (termasuk yang sudah diringkas) dengan timestamp, untuk UI."""
+    """Semua pesan (termasuk yang sudah diringkas) dengan timestamp, untuk UI.
+    Hanya pesan user/assistant: data versi lama bisa berisi role lain (mis. tool_pending)."""
     with closing(_connect()) as conn:
         rows = conn.execute(
-            "SELECT role, content, timestamp FROM session_messages WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+            "SELECT role, content, timestamp FROM session_messages "
+            f"WHERE session_id = ? AND role IN {_CHAT_ROLES} ORDER BY id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
     return [{"role": r, "content": c, "timestamp": t} for r, c, t in reversed(rows)]
@@ -88,6 +116,114 @@ def set_summary(session_id: str, summary: str, upto_id: int) -> None:
 
 
 def clear_session(session_id: str) -> None:
+    """Hapus isi percakapan (sesi tetap ada di daftar)."""
     with closing(_connect()) as conn, conn:
         conn.execute("DELETE FROM session_messages WHERE session_id = ?", (session_id,))
         conn.execute("DELETE FROM session_summaries WHERE session_id = ?", (session_id,))
+
+
+# ------------------------------------------------------------------ daftar sesi
+TITLE_MAX_CHARS = 60
+
+
+def fallback_title(text: str) -> str:
+    """Judul sementara dari pesan pertama: dipotong rapi di batas kata."""
+    text = re.sub(r"\s+", " ", text).strip()
+    if len(text) <= 48:
+        return text or "Percakapan baru"
+    cut = text[:48].rsplit(" ", 1)[0]
+    return (cut or text[:48]).rstrip(" ,.;:") + "…"
+
+
+def touch_session(session_id: str, mode: str, first_message: str) -> None:
+    """Buat sesi kalau belum ada (judul dari pesan pertama), atau perbarui waktunya."""
+    now = datetime.now().isoformat()
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            """
+            INSERT INTO sessions (id, mode, title, title_source, created_at, updated_at)
+            VALUES (?, ?, ?, 'auto', ?, ?)
+            ON CONFLICT(id) DO UPDATE SET updated_at = excluded.updated_at
+            """,
+            (session_id, mode, fallback_title(first_message), now, now),
+        )
+
+
+def get_session(session_id: str) -> dict | None:
+    with closing(_connect()) as conn:
+        row = conn.execute(
+            "SELECT id, mode, title, title_source, created_at, updated_at FROM sessions WHERE id = ?",
+            (session_id,),
+        ).fetchone()
+    keys = ("id", "mode", "title", "title_source", "created_at", "updated_at")
+    return dict(zip(keys, row)) if row else None
+
+
+def set_title(session_id: str, title: str, source: str) -> bool:
+    title = re.sub(r"\s+", " ", title).strip()[:TITLE_MAX_CHARS]
+    if not title:
+        return False
+    with closing(_connect()) as conn, conn:
+        cur = conn.execute(
+            "UPDATE sessions SET title = ?, title_source = ? WHERE id = ?", (title, source, session_id)
+        )
+    return cur.rowcount > 0
+
+
+def _backfill_sessions(conn: sqlite3.Connection) -> None:
+    """Percakapan lama (sebelum ada tabel sessions) ikut masuk daftar sebagai mode chat."""
+    rows = conn.execute(
+        """
+        SELECT m.session_id, MIN(m.timestamp), MAX(m.timestamp),
+               (SELECT content FROM session_messages f
+                 WHERE f.session_id = m.session_id AND f.role = 'user' ORDER BY f.id LIMIT 1)
+        FROM session_messages m
+        WHERE m.session_id NOT IN (SELECT id FROM sessions)
+        GROUP BY m.session_id
+        """
+    ).fetchall()
+    conn.executemany(
+        "INSERT OR IGNORE INTO sessions (id, mode, title, title_source, created_at, updated_at) "
+        "VALUES (?, 'chat', ?, 'auto', ?, ?)",
+        [(sid, fallback_title(first or ""), created, updated) for sid, created, updated, first in rows],
+    )
+
+
+def list_sessions(mode: str, limit: int = 100) -> list[dict]:
+    with closing(_connect()) as conn, conn:
+        _backfill_sessions(conn)
+        rows = conn.execute(
+            f"""
+            SELECT s.id, s.title, s.title_source, s.updated_at,
+                   (SELECT COUNT(*) FROM session_messages m WHERE m.session_id = s.id AND m.role IN {_CHAT_ROLES})
+            FROM sessions s
+            WHERE s.mode = ?
+            ORDER BY s.updated_at DESC
+            LIMIT ?
+            """,
+            (mode, limit),
+        ).fetchall()
+    return [
+        {"id": i, "title": t, "title_source": src, "updated_at": u, "message_count": n}
+        for i, t, src, u, n in rows
+        if n > 0
+    ]
+
+
+def get_context_used(session_id: str) -> int | None:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT context_used FROM sessions WHERE id = ?", (session_id,)).fetchone()
+    return row[0] if row else None
+
+
+def set_context_used(session_id: str, tokens: int | None) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute("UPDATE sessions SET context_used = ? WHERE id = ?", (tokens, session_id))
+
+
+def delete_session(session_id: str) -> None:
+    """Hapus sesi beserta seluruh pesan dan ringkasannya."""
+    with closing(_connect()) as conn, conn:
+        conn.execute("DELETE FROM session_messages WHERE session_id = ?", (session_id,))
+        conn.execute("DELETE FROM session_summaries WHERE session_id = ?", (session_id,))
+        conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
