@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 venv/
 .venv/
+.pytest_cache/
 
 # ===== Node / Vite =====
 node_modules/
@@ -15,18 +16,19 @@ dist/
 !.env.example
 
 # ===== Data pribadi & file runtime Yuna (JANGAN di-commit) =====
-BackEnd_Revs-Personal-AI-Assistant/data/
-BackEnd_Revs-Personal-AI-Assistant/api/uploads/
-BackEnd_Revs-Personal-AI-Assistant/api/static/
-BackEnd_Revs-Personal-AI-Assistant/rag/vector_store/
-BackEnd_Revs-Personal-AI-Assistant/rag/vector.store
+# Riwayat chat, upload, settings.json (API key), index RAG, audio TTS
+backend/data/
 # Sample suara untuk voice cloning (rekaman suara orang = data pribadi)
-BackEnd_Revs-Personal-AI-Assistant/assets/voices/
+backend/assets/voices/
 
 # Backup repo lama (berisi riwayat chat), jangan ikut di-push
 _old-backend-git/
+
+# Folder lama yang hanya berisi venv
+Yuna-TTS-Service/
 
 # ===== OS / editor =====
 .DS_Store
 Thumbs.db
 .idea/
+.claude/

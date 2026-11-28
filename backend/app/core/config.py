@@ -1,0 +1,73 @@
+"""
+Konfigurasi terpusat Yuna.
+
+Semua path dihitung dari lokasi folder backend (bukan dari cwd), jadi server
+bisa dijalankan dari folder mana pun. Nilai bisa di-override lewat env var
+berawalan YUNA_ atau file backend/.env (lihat .env.example).
+"""
+from functools import lru_cache
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+
+DEFAULT_ORIGINS = [
+    f"http://{host}:{port}"
+    for host in ("localhost", "127.0.0.1")
+    for port in (5173, 5174, 5175, 4173)
+]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_prefix="YUNA_",
+        env_file=BACKEND_DIR / ".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    data_dir: Path = BACKEND_DIR / "data"
+    voices_dir: Path = BACKEND_DIR / "assets" / "voices"
+
+    # Origin tambahan (mis. domain Vercel), dipisah koma
+    allowed_origins: str = ""
+
+    max_upload_mb: int = 20
+    history_limit: int = 20
+    request_timeout_s: int = 300
+
+    # ---- turunan ----
+    @property
+    def uploads_dir(self) -> Path:
+        return self.data_dir / "uploads"
+
+    @property
+    def tts_dir(self) -> Path:
+        return self.data_dir / "tts"
+
+    @property
+    def rag_dir(self) -> Path:
+        return self.data_dir / "rag"
+
+    @property
+    def session_db_path(self) -> Path:
+        return self.data_dir / "session_memory.db"
+
+    @property
+    def settings_path(self) -> Path:
+        return self.data_dir / "settings.json"
+
+    @property
+    def origins(self) -> set[str]:
+        extra = [o.strip().rstrip("/") for o in self.allowed_origins.split(",") if o.strip()]
+        return set(DEFAULT_ORIGINS + extra)
+
+    def ensure_dirs(self) -> None:
+        for d in (self.data_dir, self.uploads_dir, self.tts_dir, self.rag_dir):
+            d.mkdir(parents=True, exist_ok=True)
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()

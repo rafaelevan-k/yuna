@@ -1,0 +1,109 @@
+/**
+ * Semua komunikasi dengan backend Yuna ada di sini.
+ * Alamat backend bisa di-override lewat .env: VITE_API_BASE=http://127.0.0.1:8000
+ */
+export const API_BASE = (import.meta.env.VITE_API_BASE || "http://127.0.0.1:8000").replace(/\/$/, "");
+
+export class ApiError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function errorMessage(data, status) {
+  const detail = Array.isArray(data?.detail) ? data.detail.map((d) => d.msg).join(", ") : data?.detail;
+  return detail || `Server error (${status})`;
+}
+
+async function request(path, { method = "GET", json, body, signal } = {}) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}${path}`, {
+      method,
+      signal,
+      headers: json !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: json !== undefined ? JSON.stringify(json) : body,
+    });
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    throw new ApiError("Tidak bisa terhubung ke backend Yuna. Pastikan server sedang berjalan.", 0);
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(errorMessage(data, res.status), res.status);
+  return data;
+}
+
+/** URL absolut untuk path media dari backend (mis. audio TTS). */
+export const mediaUrl = (path) => `${API_BASE}${path}`;
+
+// ------------------------------------------------------------------ chat
+/**
+ * Kirim pesan dan baca jawaban sebagai Server-Sent Events.
+ * (EventSource hanya bisa GET, jadi parsing dilakukan manual dari fetch POST.)
+ */
+export async function streamChat({ message, mode, sessionId }, onChunk, signal) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/chat/stream`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message, mode, session_id: sessionId }),
+      signal,
+    });
+  } catch (err) {
+    if (err.name === "AbortError") throw err;
+    throw new ApiError("Tidak bisa terhubung ke backend Yuna. Pastikan server sedang berjalan.", 0);
+  }
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    throw new ApiError(errorMessage(data, res.status), res.status);
+  }
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) return;
+    buffer += decoder.decode(value, { stream: true });
+
+    let sep;
+    while ((sep = buffer.indexOf("\n\n")) !== -1) {
+      const rawEvent = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+
+      let event = "message";
+      const dataLines = [];
+      for (const line of rawEvent.split("\n")) {
+        if (line.startsWith(":")) continue; // komentar / handshake
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) {
+          const v = line.slice(5);
+          dataLines.push(v.startsWith(" ") ? v.slice(1) : v);
+        }
+      }
+      if (event === "end") return;
+      if (dataLines.length) onChunk(dataLines.join("\n"));
+    }
+  }
+}
+
+// ------------------------------------------------------------------ files
+export function uploadFile(file) {
+  const form = new FormData();
+  form.append("file", file);
+  return request("/api/files", { method: "POST", body: form });
+}
+
+// ------------------------------------------------------------------ settings
+export const getSettings = () => request("/api/settings");
+export const saveSettings = (patch) => request("/api/settings", { method: "POST", json: patch });
+
+// ------------------------------------------------------------------ tts
+export const synthesizeSpeech = (text) => request("/api/tts", { method: "POST", json: { text } });
+
+// ------------------------------------------------------------------ rag
+export const getRagStatus = () => request("/api/rag");
+export const indexProject = (path) => request("/api/rag/index", { method: "POST", json: { path } });

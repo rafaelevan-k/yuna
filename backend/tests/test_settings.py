@@ -1,0 +1,84 @@
+import json
+
+import pytest
+
+from app.core.config import get_settings
+from app.services import settings_store as store
+
+
+def test_defaults(client):
+    body = client.get("/api/settings").json()
+    assert body["chat"] == {"provider": "anthropic", "model": "claude-opus-5-5"}
+    assert body["tts"] == {"engine": "edge", "voice": "id-ID-GadisNeural"}
+    assert "deepseek" in body["providers"]
+    assert body["providers"]["deepseek"]["default_base_url"] == "https://api.deepseek.com"
+    # Semua preset kecuali "custom" punya base URL default (jadi cukup isi API key)
+    assert all(p["default_base_url"] for pid, p in body["providers"].items() if pid != "custom")
+
+
+def test_key_is_masked_and_never_returned(client):
+    r = client.post("/api/settings", json={
+        "chat": {"provider": "deepseek", "model": "deepseek-flash"},
+        "providers": {"deepseek": {"api_key": "sk-deepseekabcdefghij9876"}},
+    })
+    assert r.status_code == 200
+    assert "deepseekabcdefghij" not in r.text
+    assert r.json()["providers"]["deepseek"]["key_masked"] == "sk-deep…9876"
+    assert store.get_api_key("deepseek") == "sk-deepseekabcdefghij9876"
+
+
+def test_empty_key_keeps_old_and_clear_removes(client):
+    client.post("/api/settings", json={"providers": {"openai": {"api_key": "sk-old-key-123456789"}}})
+    client.post("/api/settings", json={"providers": {"openai": {"api_key": ""}}})
+    assert store.get_api_key("openai") == "sk-old-key-123456789"
+    r = client.post("/api/settings", json={"clear_keys": ["openai"]})
+    assert r.json()["providers"]["openai"]["key_configured"] is False
+
+
+def test_env_key_fallback(monkeypatch):
+    monkeypatch.setenv("DEEPSEEK_API_KEY", "sk-from-env-1234567890")
+    assert store.get_api_key("deepseek") == "sk-from-env-1234567890"
+    assert store.public_settings()["providers"]["deepseek"]["key_source"] == "env"
+
+
+@pytest.mark.parametrize("url,ok", [
+    ("http://evil.example/v1", False),
+    ("ftp://x", False),
+    ("https://api.groq.com/openai/v1", True),
+    ("http://localhost:1234/v1", True),
+    ("http://[::1]:8080", True),
+])
+def test_base_url_validation(url, ok):
+    if ok:
+        store.update_settings({"providers": {"groq": {"base_url": url}}})
+    else:
+        with pytest.raises(store.SettingsError):
+            store.update_settings({"providers": {"groq": {"base_url": url}}})
+
+
+def test_empty_base_url_resets_to_default():
+    store.update_settings({"providers": {"groq": {"base_url": "https://proxy.example/v1"}}})
+    store.update_settings({"providers": {"groq": {"base_url": ""}}})
+    assert store.get_provider_config("groq")["base_url"] == "https://api.groq.com/openai/v1"
+
+
+def test_invalid_patches_rejected(client):
+    assert client.post("/api/settings", json={"chat": {"provider": "bogus"}}).status_code == 400
+    assert client.post("/api/settings", json={"chat": {"provider": "custom", "model": "m"}}).status_code == 400
+    assert client.post("/api/settings", json={"chat": {"model": "bad model; rm"}}).status_code == 422
+    assert client.post("/api/settings", json={"tts": {"engine": "nope"}}).status_code == 400
+    assert client.post("/api/settings", json={"tts": {"voice": "nope"}}).status_code == 400
+
+
+def test_tts_engine_switch_resets_voice(client):
+    r = client.post("/api/settings", json={"tts": {"engine": "coqui"}})
+    assert r.json()["tts"] == {"engine": "coqui", "voice": "sample_yuna"}
+
+
+def test_migrates_old_keys_format():
+    get_settings().settings_path.write_text(json.dumps({
+        "chat": {"provider": "openai", "model": "gpt-5"},
+        "keys": {"anthropic": "sk-ant-old-key-1234567890"},
+    }))
+    assert store.get_api_key("anthropic") == "sk-ant-old-key-1234567890"
+    assert store.get_mode_config("chat") == {"provider": "openai", "model": "gpt-5"}

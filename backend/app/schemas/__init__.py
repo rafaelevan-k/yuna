@@ -1,0 +1,68 @@
+"""Skema request/response API (Pydantic)."""
+from typing import Literal
+
+from pydantic import BaseModel, Field
+
+PROVIDER_ID = r"^[a-z0-9_]{1,40}$"
+
+
+# ---------------------------------------------------------------- chat
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1, max_length=8000)
+    mode: Literal["chat", "coding"] = "chat"
+    session_id: str = Field("default", max_length=100, pattern=r"^[A-Za-z0-9_\-]+$")
+
+
+# ---------------------------------------------------------------- files
+class UploadResponse(BaseModel):
+    filename: str
+
+
+class FileListResponse(BaseModel):
+    files: list[str]
+
+
+# ---------------------------------------------------------------- settings
+class ModeSettings(BaseModel):
+    provider: str | None = Field(None, pattern=PROVIDER_ID)
+    model: str | None = Field(None, max_length=150, pattern=r"^[A-Za-z0-9._:\-/@]*$")
+
+
+class ProviderSettings(BaseModel):
+    api_key: str | None = Field(None, max_length=500)
+    base_url: str | None = Field(None, max_length=300)
+
+
+class TTSSettings(BaseModel):
+    engine: str | None = Field(None, pattern=PROVIDER_ID)
+    voice: str | None = Field(None, max_length=100)
+
+
+class SettingsPatch(BaseModel):
+    chat: ModeSettings | None = None
+    coding: ModeSettings | None = None
+    providers: dict[str, ProviderSettings] = Field(default_factory=dict, max_length=20)
+    clear_keys: list[str] = Field(default_factory=list, max_length=20)
+    tts: TTSSettings | None = None
+
+
+# ---------------------------------------------------------------- tts
+class TTSRequest(BaseModel):
+    text: str = Field(..., min_length=1, max_length=20000)
+
+
+class TTSResponse(BaseModel):
+    audio_url: str
+
+
+# ---------------------------------------------------------------- rag
+class RagIndexRequest(BaseModel):
+    path: str = Field(..., min_length=1, max_length=500)
+
+
+class RagStatus(BaseModel):
+    indexed: bool
+    root: str | None = None
+    files: int = 0
+    chunks: int = 0
+    created_at: float | None = None

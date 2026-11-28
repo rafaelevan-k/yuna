@@ -1,6 +1,0 @@
-@echo off
-echo Mengaktifkan Virtual Environment di F:...
-call f:\yuna_venv\Scripts\activate
-echo Menjalankan Backend Yuna...
-python -m uvicorn api.server:app
-pause

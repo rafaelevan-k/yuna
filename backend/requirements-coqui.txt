@@ -1,0 +1,7 @@
+# Opsional: engine TTS offline "coqui" (clone suara dari assets/voices/sample_yuna.wav).
+# Berat (torch). Hanya perlu kalau memilih engine Coqui di pengaturan.
+-r requirements.txt
+coqui-tts>=0.27
+torch>=2.5
+torchaudio>=2.5
+transformers==4.40.0

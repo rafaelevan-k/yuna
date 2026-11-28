@@ -1,38 +1,64 @@
-# Revs Personal AI Assistant — Yuna (monorepo)
+# Yuna — Revs Personal AI Assistant
 
-| Folder | Isi | Jalan di mana |
-| --- | --- | --- |
-| `BackEnd_Revs-Personal-AI-Assistant/` | FastAPI + Ollama + RAG + TTS | Lokal di PC (butuh Ollama & akses OS) |
-| `FrontEnd_Revs-Personal-AI-Assistant/vue-app/` | UI Vue 3 + Vite | Lokal (`npm run dev`) atau Vercel |
-| `Yuna-TTS-Service/` | (rencana) service TTS terpisah | Lokal |
+Asisten AI pribadi dengan mode **Chat** dan **Coding**, memakai model cloud
+(Anthropic, OpenAI, DeepSeek, OpenRouter, Groq, Gemini, Mistral) atau model
+lokal (Ollama / LM Studio), plus web search, baca file, RAG kode project, dan TTS.
+
+```
+.
+├── backend/    FastAPI (Python) — jalan lokal di PC
+└── frontend/   Vue 3 + Vite + Tailwind — lokal atau Vercel
+```
 
 ## Menjalankan lokal
 
-```powershell
-# Backend
-cd BackEnd_Revs-Personal-AI-Assistant
-venv\Scripts\activate
-python -m uvicorn api.server:app --host 127.0.0.1 --port 8000
+**Backend** (Python 3.10+):
 
-# Frontend
-cd FrontEnd_Revs-Personal-AI-Assistant\vue-app
+```powershell
+cd backend
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
+
+Atau cukup jalankan `backend\start_yuna.bat`.
+
+**Frontend** (Node 20.19+ / 22.12+):
+
+```powershell
+cd frontend
 npm install
 npm run dev
 ```
 
+Buka http://localhost:5173, klik ⚙️, isi API key provider yang mau dipakai.
+
+## Fitur & cara pakai
+
+| Fitur | Cara pakai |
+| --- | --- |
+| Ganti model / provider | ⚙️ → Mode Chat / Mode Coding |
+| Provider OpenAI-compatible lain | ⚙️ → chip provider → isi Base URL (atau pakai **Custom**) |
+| Baca file | 📎 upload, lalu "jelaskan isi file ini" atau sebut nama filenya |
+| Web search | Tanya hal terkini: "berita terbaru…", "harga…", "cuaca hari ini…" |
+| RAG kode project | ⚙️ → Project untuk Mode Coding → isi path → Index, lalu tanya di mode Coding |
+| Buka aplikasi / folder | "buka notepad", "buka D:\Kuliah" (aplikasi hanya dari whitelist) |
+| Suara | 🔊 di bubble Yuna. Engine & suara di ⚙️ → Suara (TTS) |
+
 ## Deploy frontend ke Vercel
 
-1. Import repo ini di Vercel.
-2. **Root Directory**: `FrontEnd_Revs-Personal-AI-Assistant/vue-app` (framework: Vite).
-3. Environment variable (opsional): `VITE_API_BASE=http://127.0.0.1:8000`.
-4. Di PC, izinkan domain Vercel di backend sebelum menjalankannya:
-   `$env:YUNA_ALLOWED_ORIGINS="https://<nama-app>.vercel.app"`
+1. Import repo ini di Vercel, **Root Directory**: `frontend` (framework: Vite).
+2. Environment variable (opsional): `VITE_API_BASE=http://127.0.0.1:8000`.
+3. Di PC, izinkan domain Vercel di backend: buat `backend/.env` berisi
+   `YUNA_ALLOWED_ORIGINS=https://<nama-app>.vercel.app`.
 
-Backend **tidak** di-deploy ke Vercel: ia butuh Ollama, model lokal, dan akses ke
-aplikasi/file di PC. Frontend di Vercel tetap memanggil backend di `127.0.0.1`
-milik orang yang membukanya, jadi hanya berfungsi di PC yang menjalankan backend.
+Backend **tidak** di-deploy ke Vercel (butuh akses ke file/aplikasi di PC). Frontend
+di Vercel memanggil backend di `127.0.0.1`, jadi hanya berfungsi di PC yang
+menjalankan backend.
 
 ## Data yang tidak di-commit
 
-`data/*.db` (riwayat chat), `api/uploads/`, `api/static/`, index RAG, dan sample
-suara di `assets/voices/` — lihat `.gitignore`.
+Semua data runtime ada di `backend/data/` (riwayat chat, upload, `settings.json`
+berisi API key, index RAG, audio TTS) dan sample suara di `backend/assets/voices/`.
+Keduanya di-ignore git.

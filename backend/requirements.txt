@@ -1,0 +1,17 @@
+# Inti backend Yuna (Python 3.10+)
+fastapi>=0.136,<1
+uvicorn[standard]>=0.46
+pydantic>=2.13,<3
+pydantic-settings>=2.15,<3
+python-multipart>=0.0.27
+
+# LLM
+anthropic>=2.14,<3
+openai>=3.60,<4
+
+# Tools
+ddgs>=9.14
+PyPDF2>=3.0
+pandas>=2.3
+openpyxl>=3.1
+edge-tts>=7.3
