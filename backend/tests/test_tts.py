@@ -33,8 +33,8 @@ def test_old_audio_files_are_cleaned(monkeypatch, data_dir):
         output.write_bytes(b"ID3")
 
     monkeypatch.setattr(edge, "synthesize", fake_edge)
-    for _ in range(tts.KEEP_FILES + 5):
-        asyncio.run(tts.synthesize("halo", "edge", "id-ID-GadisNeural"))
+    for i in range(tts.KEEP_FILES + 5):
+        asyncio.run(tts.synthesize(f"halo {i}", "edge", "id-ID-GadisNeural"))
     assert len(list((data_dir / "tts").iterdir())) == tts.KEEP_FILES
 
 
@@ -51,3 +51,22 @@ def test_edge_tts_real(data_dir):
 
     name = asyncio.run(tts.synthesize("Halo Revs, aku Yuna.", "edge", "id-ID-GadisNeural"))
     assert (data_dir / "tts" / name).stat().st_size > 1000
+
+
+def test_same_text_is_served_from_cache(monkeypatch, data_dir):
+    import asyncio
+
+    from app.services.tts import edge
+
+    calls = []
+
+    async def fake_edge(text, voice, output):
+        calls.append(text)
+        output.write_bytes(b"ID3")
+
+    monkeypatch.setattr(edge, "synthesize", fake_edge)
+    a = asyncio.run(tts.synthesize("Halo **Revs**", "edge", "id-ID-GadisNeural"))
+    b = asyncio.run(tts.synthesize("Halo Revs", "edge", "id-ID-GadisNeural"))  # teks bersihnya sama
+    c = asyncio.run(tts.synthesize("Halo Revs", "edge", "id-ID-ArdiNeural"))  # suara beda
+    assert a == b != c
+    assert len(calls) == 2

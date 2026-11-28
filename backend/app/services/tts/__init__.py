@@ -1,7 +1,8 @@
 """Text-to-speech: membersihkan teks, memilih engine, mengelola file audio."""
+import hashlib
 import logging
+import os
 import re
-import uuid
 from pathlib import Path
 
 from starlette.concurrency import run_in_threadpool
@@ -38,7 +39,10 @@ def _cleanup_old_files(directory: Path) -> None:
 
 
 async def synthesize(text: str, engine: str, voice: str) -> str:
-    """Buat file audio, return nama filenya (di data/tts)."""
+    """
+    Buat file audio, return nama filenya (di data/tts).
+    Teks + engine + suara yang sama dipakai ulang (cache), tidak dibuat ulang.
+    """
     clean = clean_text_for_tts(text)
     if not clean:
         raise TTSError("Tidak ada teks yang bisa dibacakan.")
@@ -47,7 +51,11 @@ async def synthesize(text: str, engine: str, voice: str) -> str:
 
     out_dir = get_settings().tts_dir
     out_dir.mkdir(parents=True, exist_ok=True)
-    output = out_dir / f"{uuid.uuid4().hex}{TTS_ENGINES[engine]['ext']}"
+    digest = hashlib.sha256(f"{engine}|{voice}|{clean}".encode("utf-8")).hexdigest()[:32]
+    output = out_dir / f"{digest}{TTS_ENGINES[engine]['ext']}"
+    if output.exists() and output.stat().st_size > 0:
+        os.utime(output)  # tandai baru dipakai supaya tidak ikut dibersihkan
+        return output.name
 
     try:
         if engine == "edge":
