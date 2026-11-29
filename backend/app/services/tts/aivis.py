@@ -10,6 +10,7 @@ Aplikasi AivisSpeech harus sedang berjalan (default di port 10101).
 import httpx
 
 from app.core.config import get_settings
+from app.services.tts.romaji import voice_label
 
 
 class AivisError(RuntimeError):
@@ -21,7 +22,7 @@ def _url(path: str) -> str:
 
 
 def list_voices(timeout: float = 3.0) -> list[tuple[str, str]] | None:
-    """[(style_id, "Karakter – gaya"), ...], atau None kalau AivisSpeech tidak berjalan."""
+    """[(style_id, "Mao – Jahil"), ...] (label huruf latin), atau None kalau AivisSpeech tidak berjalan."""
     try:
         res = httpx.get(_url("/speakers"), timeout=timeout)
         res.raise_for_status()
@@ -31,7 +32,7 @@ def list_voices(timeout: float = 3.0) -> list[tuple[str, str]] | None:
     for speaker in res.json():
         for style in speaker.get("styles", []):
             if style.get("type", "talk") == "talk":
-                voices.append((str(style["id"]), f"{speaker['name']} – {style['name']}"))
+                voices.append((str(style["id"]), voice_label(speaker["name"], style["name"])))
     return voices
 
 
