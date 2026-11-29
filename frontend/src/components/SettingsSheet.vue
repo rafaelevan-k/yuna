@@ -1,9 +1,10 @@
 <script setup>
-import { Check, FolderGit2, X } from "lucide-vue-next";
+import { Check, FolderGit2, Trash2, X } from "lucide-vue-next";
 import { AnimatePresence, motion } from "motion-v";
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
 import { getRagStatus, indexProject, saveSettings } from "@/api/client";
+import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { useSettings } from "@/composables/useSettings";
 
 const open = defineModel("open", { type: Boolean, default: false });
@@ -21,7 +22,7 @@ const form = reactive({
   auto_compact: true,
   tts: { engine: "", voice: "" },
 });
-const edits = reactive({}); // { [providerId]: { api_key, base_url, clear } }
+const edits = reactive({}); // { [providerId]: { api_key, base_url, context_tokens } }
 const configuring = ref("anthropic");
 const rag = reactive({ status: null, path: "", busy: false, error: "" });
 
@@ -37,7 +38,7 @@ function applyServer(data) {
   form.tts = { ...data.tts };
   for (const id of Object.keys(edits)) delete edits[id];
   for (const [id, p] of Object.entries(data.providers)) {
-    edits[id] = { api_key: "", base_url: p.base_url || "", context_tokens: p.context_tokens || "", clear: false };
+    edits[id] = { api_key: "", base_url: p.base_url || "", context_tokens: p.context_tokens || "" };
   }
 }
 
@@ -104,13 +105,37 @@ function keyStatus(id) {
   return p.key_source === "env" ? `Dari env ${p.env_key}` : `Tersimpan (${p.key_masked})`;
 }
 
+// Key yang tersimpan harus dihapus dulu sebelum bisa diganti
+const keyLocked = computed(() => current.value?.key_source === "saved");
+const pendingKeyDelete = ref(null); // id provider yang menunggu konfirmasi
+const deletingKey = ref(false);
+
+/** Hapus key tersimpan langsung (tanpa tombol Simpan), isian form lain tidak ikut berubah. */
+async function confirmKeyDelete() {
+  const id = pendingKeyDelete.value;
+  pendingKeyDelete.value = null;
+  if (!id) return;
+  deletingKey.value = true;
+  error.value = "";
+  saved.value = false;
+  try {
+    setSettings(await saveSettings({ clear_keys: [id] }));
+    edits[id].api_key = "";
+    await nextTick();
+    document.getElementById("api-key-input")?.focus();
+  } catch (e) {
+    error.value = e.message;
+  } finally {
+    deletingKey.value = false;
+  }
+}
+
 async function save() {
   saving.value = true;
   error.value = "";
   saved.value = false;
   try {
     const providerPatch = {};
-    const clear = [];
     for (const [id, e] of Object.entries(edits)) {
       const patch = {};
       if (e.api_key.trim()) patch.api_key = e.api_key.trim();
@@ -118,7 +143,6 @@ async function save() {
       const ctx = Number(e.context_tokens) || 0;
       if (ctx !== (providers.value[id].context_tokens || 0)) patch.context_tokens = ctx;
       if (Object.keys(patch).length) providerPatch[id] = patch;
-      if (e.clear) clear.push(id);
     }
     applyServer(
       await saveSettings({
@@ -126,7 +150,6 @@ async function save() {
         auto_compact: form.auto_compact,
         tts: form.tts,
         providers: providerPatch,
-        clear_keys: clear,
       }),
     );
     saved.value = true;
@@ -152,7 +175,8 @@ async function runIndex() {
 }
 
 useEventListener(window, "keydown", (e) => {
-  if (open.value && e.key === "Escape") open.value = false;
+  // Escape saat dialog konfirmasi terbuka hanya menutup dialognya
+  if (open.value && e.key === "Escape" && !pendingKeyDelete.value) open.value = false;
 });
 
 const ease = [0.22, 1, 0.36, 1];
@@ -259,26 +283,41 @@ const ease = [0.22, 1, 0.36, 1];
               </select>
 
               <template v-if="current && edits[configuring]">
-                <label class="flex flex-col gap-1.5">
+                <div class="flex flex-col gap-1.5">
                   <span class="flex justify-between text-[13px]">
-                    <span>API key</span>
+                    <label for="api-key-input">API key</label>
                     <span class="text-muted">{{ keyStatus(configuring) }}</span>
                   </span>
-                  <input
-                    v-model="edits[configuring].api_key"
-                    type="password"
-                    autocomplete="off"
-                    spellcheck="false"
-                    :placeholder="
-                      current.key_configured ? 'Kosongkan untuk memakai key yang tersimpan' : 'Tempel API key'
-                    "
-                    class="field"
-                  />
-                </label>
-                <label v-if="current.key_source === 'saved'" class="flex items-center gap-2 text-[13px] text-muted">
-                  <input v-model="edits[configuring].clear" type="checkbox" class="accent-[var(--accent)]" />
-                  Hapus key yang tersimpan
-                </label>
+                  <div class="flex gap-2">
+                    <input
+                      id="api-key-input"
+                      v-model="edits[configuring].api_key"
+                      type="password"
+                      autocomplete="off"
+                      spellcheck="false"
+                      :disabled="keyLocked"
+                      :placeholder="
+                        keyLocked
+                          ? 'Klik Hapus untuk mengganti'
+                          : current.key_configured
+                            ? 'Kosongkan untuk memakai key dari env'
+                            : 'Tempel API key'
+                      "
+                      class="field min-w-0 flex-1 disabled:cursor-not-allowed"
+                    />
+                    <button
+                      v-if="keyLocked"
+                      type="button"
+                      class="field flex !w-auto shrink-0 items-center gap-1.5 px-3 text-danger"
+                      :disabled="deletingKey"
+                      :aria-label="`Hapus API key ${current.label}`"
+                      @click="pendingKeyDelete = configuring"
+                    >
+                      <Trash2 :size="15" :stroke-width="1.75" />
+                      {{ deletingKey ? "Menghapus…" : "Hapus" }}
+                    </button>
+                  </div>
+                </div>
                 <label class="flex flex-col gap-1.5">
                   <span class="text-[13px]">Base URL{{ current.default_base_url ? "" : " (wajib)" }}</span>
                   <input
@@ -406,6 +445,19 @@ const ease = [0.22, 1, 0.36, 1];
       </motion.aside>
     </motion.div>
   </AnimatePresence>
+
+  <ConfirmDialog
+    :open="!!pendingKeyDelete"
+    :title="`Hapus API key ${providers[pendingKeyDelete]?.label ?? ''}?`"
+    :message="
+      pendingKeyDelete
+        ? `Key ${providers[pendingKeyDelete]?.key_masked} dihapus dari komputer ini. Setelah itu kamu bisa memasukkan key baru.`
+        : ''
+    "
+    confirm-label="Hapus key"
+    @confirm="confirmKeyDelete"
+    @cancel="pendingKeyDelete = null"
+  />
 </template>
 
 <style scoped>
