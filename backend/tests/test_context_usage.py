@@ -43,11 +43,18 @@ def test_estimate_when_provider_reports_nothing(monkeypatch, client):
     assert r["estimated"] is True and r["used"] > 0
 
 
-def test_empty_session_uses_system_prompt_and_model_limit(client):
+def test_new_session_has_no_usage_yet(client):
     store.update_settings({"model": {"provider": "ollama", "model": "llama3:8b"}})
-    r = client.get("/api/chat/context", params={"session_id": "baru", "mode": "coding"}).json()
-    assert r["limit"] == 8_192
-    assert 0 < r["used"] < 2_000 and r["estimated"] is True
+    for mode in ("chat", "coding"):
+        r = client.get("/api/chat/context", params={"session_id": "baru", "mode": mode}).json()
+        assert r == {"used": 0, "limit": 8_192, "estimated": False}
+
+
+def test_estimate_for_old_session_without_provider_numbers(client):
+    memory.add_message("lama", "user", "halo " * 100)
+    memory.add_message("lama", "assistant", "hai " * 100)
+    r = client.get("/api/chat/context", params={"session_id": "lama"}).json()
+    assert r["estimated"] is True and r["used"] > 100
 
 
 def test_compaction_resets_stored_usage(monkeypatch):

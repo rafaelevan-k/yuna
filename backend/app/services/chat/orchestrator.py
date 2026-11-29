@@ -134,6 +134,9 @@ def context_usage(session_id: str, mode: str) -> dict:
         memory.get_history(session_id, limit=get_settings().history_limit, after_id=upto),
         get_settings().history_token_budget,
     )
+    if not history and not summary:
+        # Belum ada percakapan: konteks belum terpakai (system prompt baru dikirim bersama pesan pertama)
+        return {"used": 0, "limit": context_tokens, "estimated": False}
     used = estimate_tokens(build_system_prompt(mode, summary)) + sum(estimate_tokens(m["content"]) for m in history)
     return {"used": used, "limit": context_tokens, "estimated": True}
 
