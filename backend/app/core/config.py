@@ -15,7 +15,10 @@ BACKEND_DIR = Path(__file__).resolve().parents[2]
 DEFAULT_ORIGINS = [
     f"http://{host}:{port}"
     for host in ("localhost", "127.0.0.1")
-    for port in (5173, 5174, 5175, 4173)
+    for port in (5173, 5174, 5175, 4173, 1420)  # 1420 = Yuna desktop (Tauri) saat dev
+] + [
+    "http://tauri.localhost",  # Yuna desktop (Tauri) hasil build di Windows
+    "tauri://localhost",  # Yuna desktop di macOS / Linux
 ]
 
 

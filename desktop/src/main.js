@@ -1,0 +1,165 @@
+/**
+ * Yuna di desktop. Jendela transparan seukuran layar (di atas taskbar) yang tembus
+ * klik, kecuali saat kursor ada di atas Yuna atau gelembung chat.
+ *
+ *  - jalan-jalan di atas taskbar, berhenti, menghadap kamu lagi
+ *  - kepala & mata mengikuti kursor; melambai saat didekati
+ *  - bisa di-drag (menggantung), dilepas → jatuh & mendarat
+ *  - klik → gelembung chat; jawaban dibacakan dengan lip sync
+ */
+import "@fontsource/onest/400.css";
+import "@fontsource/onest/500.css";
+import "./style.css";
+import { createAvatar, VIEW_H, VIEW_W } from "./avatar.js";
+import { createBrain } from "./brain.js";
+import { createChat } from "./chat.js";
+import { createDesktop } from "./desktop.js";
+import { createVoice } from "./voice.js";
+
+const container = document.getElementById("yuna");
+container.style.width = `${VIEW_W}px`;
+container.style.height = `${VIEW_H}px`;
+
+const avatar = createAvatar(container);
+const voice = createVoice();
+const brain = createBrain({ width: innerWidth });
+const chat = createChat({ voice, avatar, onOpenChange: (open) => brain.setBusy(open) });
+const desktop = await createDesktop();
+
+addEventListener("resize", () => brain.setWidth(innerWidth));
+brain.setWidth(innerWidth);
+if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice }; // untuk debug di devtools
+
+/** Posisi kanvas di layar: kaki Yuna di (brain.x, lantai - brain.y). */
+const canvasLeft = () => brain.x - VIEW_W / 2;
+const canvasTop = () => innerHeight - VIEW_H - brain.y;
+
+// ------------------------------------------------------------------ interaksi
+const pointer = { down: false, dragging: false, startX: 0, startY: 0, lastX: 0 };
+let vx = 0;
+let hovering = false;
+let lastWave = -Infinity;
+const pokes = [];
+
+container.addEventListener("pointerdown", (e) => {
+  if (e.button !== 0) return;
+  container.setPointerCapture(e.pointerId);
+  Object.assign(pointer, { down: true, dragging: false, startX: e.clientX, startY: e.clientY, lastX: e.clientX });
+});
+
+container.addEventListener("pointermove", (e) => {
+  if (!pointer.down) return;
+  if (!pointer.dragging && Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) > 6) {
+    pointer.dragging = true;
+    brain.grabAt(pointer.startX, pointer.startY, innerHeight);
+    avatar.setExpression("surprised", 60, 0.8);
+    voice.stop();
+  }
+  if (pointer.dragging) {
+    vx = (e.clientX - pointer.lastX) * 60;
+    pointer.lastX = e.clientX;
+    brain.dragTo(e.clientX, e.clientY, innerHeight);
+  }
+});
+
+function endPointer(e) {
+  if (!pointer.down) return;
+  pointer.down = false;
+  container.releasePointerCapture?.(e.pointerId);
+  if (pointer.dragging) {
+    pointer.dragging = false;
+    brain.release();
+    avatar.setExpression("happy", 1.2, 0.6);
+    return;
+  }
+  onClick();
+}
+container.addEventListener("pointerup", endPointer);
+container.addEventListener("pointercancel", endPointer);
+
+function onClick() {
+  const now = performance.now();
+  pokes.push(now);
+  while (pokes.length && now - pokes[0] > 2000) pokes.shift();
+  if (pokes.length >= 4) {
+    pokes.length = 0;
+    avatar.setExpression("angry", 2.5);
+    chat.peek("Ih, Revs! Jangan colek-colek terus dong 😤");
+    return;
+  }
+  avatar.setExpression("happy", 2);
+  if (!chat.open) {
+    desktop.focus();
+    chat.show();
+  }
+}
+
+function overBubble(x, y) {
+  if (!chat.visible) return false;
+  const r = chat.el.getBoundingClientRect();
+  return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+}
+
+// ------------------------------------------------------------------ loop
+let last = performance.now();
+let prevLeft = canvasLeft();
+let prevTop = canvasTop();
+
+function frame(now) {
+  const dt = Math.min((now - last) / 1000, 0.05);
+  last = now;
+  const t = now / 1000;
+
+  if (brain.state !== "drag") vx *= 0.85;
+  brain.update(dt);
+
+  const left = canvasLeft();
+  const top = canvasTop();
+  container.style.transform = `translate(${left}px, ${top}px)`;
+
+  const cx = desktop.cursor.x - left;
+  const cy = desktop.cursor.y - top;
+  const onScreen = desktop.cursor.x > -1e3;
+
+  avatar.update(t, dt, {
+    state: brain.state,
+    facing: brain.facing,
+    vx,
+    look: onScreen ? { x: cx, y: cy } : null,
+    speaking: voice.speaking,
+    visemes: voice.visemes(),
+    moved: { dx: left - prevLeft, dy: top - prevTop },
+  });
+  prevLeft = left;
+  prevTop = top;
+
+  // Tembus klik kecuali di atas Yuna / gelembung (atau sedang di-drag)
+  const overYuna = avatar.hitTest(cx, cy);
+  desktop.setInteractive(pointer.down || overYuna || overBubble(desktop.cursor.x, desktop.cursor.y));
+  container.classList.toggle("grab", overYuna);
+
+  // Didekati kursor → melambai (paling sering tiap 25 detik)
+  if (overYuna && !hovering && brain.state !== "drag" && t - lastWave > 25) {
+    lastWave = t;
+    avatar.wave(1.8);
+    avatar.setExpression("happy", 2);
+  }
+  hovering = overYuna;
+
+  if (chat.visible) chat.place(brain.x, top + VIEW_H * 0.06);
+  requestAnimationFrame(frame);
+}
+
+avatar.ready
+  .then(() => {
+    requestAnimationFrame(frame);
+    setTimeout(() => {
+      avatar.wave(2);
+      avatar.setExpression("happy", 3);
+      chat.peek("Halo Revs! Klik aku kalau butuh sesuatu ya ✨", 5000);
+    }, 600);
+  })
+  .catch((err) => {
+    console.error(err);
+    document.body.dataset.error = `Model Yuna gagal dimuat: ${err.message}`;
+  });

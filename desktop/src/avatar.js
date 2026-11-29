@@ -1,0 +1,292 @@
+/**
+ * Model 3D Yuna (VRM) di kanvas kecil yang ikut berpindah bersama Yuna di layar.
+ * Semua gerakan dibuat procedural dari rig humanoid VRM: idle (napas, goyang),
+ * jalan, menggantung saat dipegang, mendarat, melambai, kepala & mata mengikuti
+ * kursor, ekspresi, kedip, dan gerak mulut (lip sync).
+ */
+import * as THREE from "three";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+
+export const VIEW_W = 260; // ukuran kanvas (px CSS)
+export const VIEW_H = 420;
+const FOV = 22;
+const FOOT_MARGIN = 0.03; // meter ruang di bawah kaki
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const approach = (cur, target, rate, dt) => cur + (target - cur) * Math.min(1, dt * rate);
+
+export function createAvatar(container) {
+  const canvas = document.createElement("canvas");
+  container.appendChild(canvas);
+  const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(VIEW_W, VIEW_H);
+  renderer.setClearColor(0x000000, 0);
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  const gl = renderer.getContext();
+
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(FOV, VIEW_W / VIEW_H, 0.05, 30);
+  scene.add(new THREE.AmbientLight(0xffffff, 0.95));
+  const key = new THREE.DirectionalLight(0xffffff, 2.1);
+  key.position.set(1, 2.2, 2);
+  scene.add(key);
+  const fill = new THREE.DirectionalLight(0xfff1e0, 0.6);
+  fill.position.set(-2, 1, -1);
+  scene.add(fill);
+
+  const lookTarget = new THREE.Object3D();
+  scene.add(lookTarget);
+  const rig = new THREE.Group(); // dipindah di dunia 3D supaya rambut (spring bone) ikut "terayun"
+  scene.add(rig);
+
+  let vrm = null;
+  let baseYaw = 0;
+  let hipsRestY = 0;
+  let metersPerPx = 0.003;
+  const camBase = new THREE.Vector3();
+  const camTarget = new THREE.Vector3();
+
+  // Status animasi (semua dihaluskan supaya transisinya lembut)
+  const anim = {
+    walk: 0, drag: 0, land: 0, wave: 0, waveTimer: 0, phase: 0,
+    yaw: 0, tilt: 0, headYaw: 0, headPitch: 0,
+    expr: "neutral", exprWeight: 0, exprTarget: 0, exprTimer: 0,
+    blinkTimer: 2 + Math.random() * 3, blinkPhase: -1,
+  };
+  const mouth = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
+  const VISEMES = Object.keys(mouth);
+
+  const ready = new Promise((resolve, reject) => {
+    const loader = new GLTFLoader();
+    loader.register((parser) => new VRMLoaderPlugin(parser));
+    loader.load(
+      "/Yuna.vrm",
+      (gltf) => {
+        vrm = gltf.userData.vrm;
+        VRMUtils.removeUnnecessaryVertices(gltf.scene);
+        VRMUtils.combineSkeletons?.(gltf.scene);
+        if (vrm.meta?.metaVersion === "0") VRMUtils.rotateVRM0(vrm);
+        vrm.scene.traverse((o) => (o.frustumCulled = false));
+        rig.add(vrm.scene);
+        baseYaw = vrm.scene.rotation.y;
+        if (vrm.lookAt) vrm.lookAt.target = lookTarget;
+        hipsRestY = bone("hips").position.y;
+        frameCamera();
+        resolve();
+      },
+      undefined,
+      reject,
+    );
+  });
+
+  function bone(name) {
+    return vrm.humanoid.getNormalizedBoneNode(name);
+  }
+  function rot(name, x, y, z) {
+    bone(name)?.rotation.set(x, y, z);
+  }
+
+  /** Kamera membingkai seluruh badan, kaki tepat di bawah kanvas. */
+  function frameCamera() {
+    vrm.scene.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(vrm.scene);
+    const height = box.max.y - Math.min(0, box.min.y);
+    const viewH = height * 1.12;
+    const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+    const centerY = viewH / 2 - FOOT_MARGIN;
+    camBase.set(0, centerY, dist);
+    camTarget.set(0, centerY, 0);
+    camera.position.copy(camBase);
+    camera.lookAt(camTarget);
+    metersPerPx = viewH / VIEW_H;
+  }
+
+  /** Geser rig & kamera bersama di dunia 3D: gambar sama, tapi rambut terasa inersianya. */
+  function shiftWorld(dxPx, dyPx) {
+    const dx = dxPx * metersPerPx;
+    const dy = -dyPx * metersPerPx;
+    rig.position.x += dx;
+    rig.position.y += dy;
+    // cegah angka membesar terus: kembalikan ke dekat nol tanpa mengubah gambar
+    if (Math.abs(rig.position.x) > 50 || Math.abs(rig.position.y) > 50) rig.position.set(0, 0, 0);
+    camera.position.set(camBase.x + rig.position.x, camBase.y + rig.position.y, camBase.z);
+    camera.lookAt(camTarget.x + rig.position.x, camTarget.y + rig.position.y, camTarget.z);
+  }
+
+  // ------------------------------------------------------------------ pose
+  function pose(t, dt, c) {
+    const a = anim;
+    a.walk = approach(a.walk, c.state === "walk" ? 1 : 0, 6, dt);
+    a.drag = approach(a.drag, c.state === "drag" || c.state === "fall" ? 1 : 0, 9, dt);
+    a.land = c.state === "land" ? 1 : approach(a.land, 0, 5, dt);
+    a.waveTimer = Math.max(0, a.waveTimer - dt);
+    a.wave = approach(a.wave, a.waveTimer > 0 ? 1 : 0, 7, dt);
+    a.phase += dt * Math.PI * 2 * 1.75;
+    a.yaw = approach(a.yaw, c.facing * 1.15, 5, dt);
+    a.tilt = approach(a.tilt, c.state === "drag" ? clamp(-c.vx * 0.0005, -0.35, 0.35) : 0, 6, dt);
+
+    const { walk: w, drag: d, land: l, wave: wv, phase: p } = a;
+    const breathe = Math.sin(t * 1.6);
+    const sway = Math.sin(t * 0.55) * (1 - w);
+    const s = Math.sin(p);
+    const cL = Math.cos(p);
+    const cR = Math.cos(p + Math.PI);
+    const dangle = Math.sin(t * 3.2);
+
+    // Badan
+    vrm.scene.rotation.y = baseYaw + a.yaw;
+    bone("hips").position.y = hipsRestY - 0.022 * Math.abs(s) * w - 0.07 * l;
+    rot("hips", 0.1 * l, 0.09 * s * w, -0.012 * sway + a.tilt + 0.03 * cL * w);
+    rot("spine", 0.015 * breathe + 0.04 * w + 0.12 * l, -0.07 * s * w, 0.012 * sway);
+    rot("chest", 0.02 * breathe, -0.03 * s * w, 0);
+
+    // Kaki: siklus jalan + menggantung saat dipegang + jongkok saat mendarat
+    const legs = [
+      ["left", -1, cL],
+      ["right", 1, cR],
+    ];
+    for (const [side, sign, c2] of legs) {
+      const swing = sign * 0.42 * s * w; // negatif = ke depan
+      const knee = w * (0.08 + 0.62 * Math.max(0, c2)) + d * (0.28 + 0.12 * sign * dangle) + 0.75 * l;
+      const thigh = swing + d * (-0.18 + 0.1 * sign * dangle) - 0.55 * l;
+      rot(`${side}UpperLeg`, thigh, 0, 0);
+      rot(`${side}LowerLeg`, knee, 0, 0);
+      rot(`${side}Foot`, -0.5 * (thigh + knee) * (w + l) - 0.2 * w * Math.max(0, c2) + 0.35 * d, 0, 0);
+    }
+
+    // Lengan: turun dari T-pose, berayun saat jalan, terangkat saat dipegang
+    const armDown = 1.22 - 0.55 * d;
+    const armSwing = 0.32 * s * w;
+    rot("leftUpperArm", armSwing - 0.1 * d, 0, -armDown + 0.02 * breathe);
+    rot("leftLowerArm", 0, -0.25 - 0.25 * w, -0.12 - 0.3 * d);
+    rot("rightUpperArm", -armSwing - 0.1 * d, 0, armDown - 0.02 * breathe);
+    rot("rightLowerArm", 0, 0.25 + 0.25 * w, 0.12 + 0.3 * d);
+    rot("leftHand", 0, 0, -0.12);
+    rot("rightHand", 0, 0, 0.12);
+
+    // Melambai (lengan kanan)
+    if (wv > 0.001) {
+      const r = bone("rightUpperArm").rotation;
+      r.z = THREE.MathUtils.lerp(r.z, -0.95, wv);
+      r.x = THREE.MathUtils.lerp(r.x, -0.25, wv);
+      const f = bone("rightLowerArm").rotation;
+      f.set(0, THREE.MathUtils.lerp(f.y, 0.15, wv), THREE.MathUtils.lerp(f.z, -0.55 + 0.38 * Math.sin(t * 11), wv));
+      bone("rightHand").rotation.z = THREE.MathUtils.lerp(0.12, -0.1, wv);
+    }
+
+    // Jari sedikit menekuk
+    for (const side of ["left", "right"]) {
+      const sg = side === "left" ? -1 : 1;
+      for (const [finger, k] of [["Index", 0.15], ["Middle", 0.22], ["Ring", 0.28], ["Little", 0.34]])
+        for (const seg of ["Proximal", "Intermediate", "Distal"]) bone(`${side}${finger}${seg}`)?.rotation.set(0, 0, sg * k);
+    }
+
+    // Kepala mengikuti kursor (dibatasi), mengangguk kecil saat bicara
+    let targetYaw = 0;
+    let targetPitch = 0;
+    if (c.look && d < 0.5) {
+      const head = new THREE.Vector3();
+      bone("head").getWorldPosition(head);
+      head.project(camera);
+      const hx = ((head.x + 1) / 2) * VIEW_W;
+      const hy = ((1 - head.y) / 2) * VIEW_H;
+      const dx = c.look.x - hx;
+      const dy = c.look.y - hy;
+      targetYaw = clamp((dx / (Math.abs(dx) + 350)) * 0.75 - a.yaw, -0.6, 0.6);
+      targetPitch = clamp((dy / (Math.abs(dy) + 350)) * 0.4, -0.25, 0.3);
+    }
+    a.headYaw = approach(a.headYaw, targetYaw * (1 - w * 0.6), 5, dt);
+    a.headPitch = approach(a.headPitch, targetPitch, 5, dt);
+    const nod = c.speaking ? 0.035 * Math.sin(t * 5.2) : 0;
+    rot("neck", 0.02 + a.headPitch * 0.35, a.headYaw * 0.4, 0.02 * sway);
+    rot("head", a.headPitch * 0.65 + nod + 0.15 * d, a.headYaw * 0.6, 0.04 * (1 - w));
+  }
+
+  // ------------------------------------------------------------------ wajah
+  function face(dt, c) {
+    const em = vrm.expressionManager;
+    const a = anim;
+    if (a.exprTimer > 0) {
+      a.exprTimer -= dt;
+      if (a.exprTimer <= 0) a.exprTarget = 0;
+    }
+    a.exprWeight = approach(a.exprWeight, a.exprTarget, 7, dt);
+    for (const name of ["happy", "angry", "sad", "relaxed", "surprised"])
+      em.setValue(name, name === a.expr ? a.exprWeight : 0);
+
+    let blink = 0;
+    a.blinkTimer -= dt;
+    if (a.blinkTimer <= 0 && a.blinkPhase < 0) {
+      a.blinkPhase = 0;
+      a.blinkTimer = 2.5 + Math.random() * 4;
+    }
+    if (a.blinkPhase >= 0) {
+      a.blinkPhase += dt / 0.16;
+      blink = Math.sin(Math.min(1, a.blinkPhase) * Math.PI);
+      if (a.blinkPhase >= 1) a.blinkPhase = -1;
+    }
+    em.setValue("blink", blink);
+
+    const target = c.visemes ?? {};
+    for (const v of VISEMES) {
+      mouth[v] = approach(mouth[v], target[v] ?? 0, 18, dt);
+      em.setValue(v, mouth[v]);
+    }
+
+    // Mata mengikuti kursor
+    if (c.look) {
+      const ndc = new THREE.Vector3((c.look.x / VIEW_W) * 2 - 1, -(c.look.y / VIEW_H) * 2 + 1, 0.5).unproject(camera);
+      const dir = ndc.sub(camera.position).normalize();
+      lookTarget.position.copy(camera.position).addScaledVector(dir, camera.position.z);
+    } else lookTarget.position.copy(camera.position);
+  }
+
+  // ------------------------------------------------------------------ API
+  return {
+    ready,
+    canvas,
+    get loaded() {
+      return vrm !== null;
+    },
+
+    /**
+     * c = { state, facing, vx, look: {x,y} | null (koordinat kanvas), speaking, visemes,
+     *       moved: {dx, dy} (perpindahan kanvas di layar sejak frame lalu) }
+     */
+    update(t, dt, c) {
+      if (!vrm) return;
+      if (c.moved) shiftWorld(c.moved.dx, c.moved.dy);
+      pose(t, dt, c);
+      face(dt, c);
+      vrm.update(dt);
+      renderer.render(scene, camera);
+    },
+
+    /** Apakah titik (px CSS di kanvas) mengenai tubuh Yuna (piksel tidak transparan). */
+    hitTest(x, y, radius = 3) {
+      if (!vrm || x < 0 || y < 0 || x >= VIEW_W || y >= VIEW_H) return false;
+      const pr = renderer.getPixelRatio();
+      const size = radius * 2 + 1;
+      const px = Math.round(x * pr) - radius;
+      const py = Math.round((VIEW_H - y) * pr) - radius;
+      const buf = new Uint8Array(size * size * 4);
+      gl.readPixels(px, py, size, size, gl.RGBA, gl.UNSIGNED_BYTE, buf);
+      for (let i = 3; i < buf.length; i += 4) if (buf[i] > 24) return true;
+      return false;
+    },
+
+    /** Ekspresi: happy | angry | sad | relaxed | surprised | neutral, selama `seconds` detik. */
+    setExpression(name, seconds = 3, weight = 1) {
+      if (anim.expr !== name) anim.exprWeight = 0;
+      anim.expr = name;
+      anim.exprTarget = name === "neutral" ? 0 : weight;
+      anim.exprTimer = seconds;
+    },
+
+    wave(seconds = 2) {
+      anim.waveTimer = seconds;
+    },
+  };
+}

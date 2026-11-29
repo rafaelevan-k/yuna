@@ -1,0 +1,255 @@
+/* Palet sama dengan web app Yuna (krem + tosca), gaya clay */
+:root {
+  --paper: #f2eadc;
+  --surface: #f9f3e8;
+  --ink: #2d2721;
+  --muted: #7e7466;
+  --line: #e2d6c2;
+  --tosca: #2b8476;
+  --danger: #b4412f;
+  --clay-hi: rgba(255, 255, 255, 0.85);
+  --clay-lo: rgba(150, 120, 80, 0.16);
+  --clay-drop: rgba(80, 55, 25, 0.35);
+  font-family: "Onest", "Segoe UI", system-ui, sans-serif;
+  color: var(--ink);
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+}
+
+#yuna {
+  position: fixed;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+#yuna canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+#yuna.grab {
+  cursor: grab;
+}
+#yuna.grab:active {
+  cursor: grabbing;
+}
+
+/* ------------------------------------------------------------------ gelembung */
+#bubble {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 320px;
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow:
+    0 18px 32px -14px var(--clay-drop),
+    inset 3px 3px 6px var(--clay-hi),
+    inset -4px -4px 10px var(--clay-lo);
+  font-size: 14px;
+  line-height: 1.55;
+  user-select: text;
+  animation: pop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+#bubble[hidden] {
+  display: none;
+}
+/* ekor gelembung menunjuk ke kepala Yuna */
+#bubble::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tail, 50%) - 9px);
+  bottom: -8px;
+  width: 18px;
+  height: 18px;
+  background: var(--surface);
+  border-radius: 0 0 6px 0;
+  transform: rotate(45deg);
+  box-shadow: 6px 6px 10px -6px var(--clay-drop);
+}
+#bubble.below::after {
+  top: -8px;
+  bottom: auto;
+  border-radius: 6px 0 0 0;
+  box-shadow: none;
+}
+@keyframes pop {
+  from {
+    opacity: 0;
+    scale: 0.92;
+  }
+}
+
+#bubble header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 10px 10px 0 16px;
+}
+#bubble .name {
+  flex: 1;
+  font-weight: 500;
+  color: var(--tosca);
+}
+#bubble[data-mode="peek"] header,
+#bubble[data-mode="peek"] form {
+  display: none;
+}
+#bubble[data-mode="peek"] {
+  cursor: pointer;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  color: var(--muted);
+  transition:
+    color 0.2s,
+    background-color 0.2s;
+}
+.icon:hover {
+  color: var(--ink);
+  background: var(--paper);
+}
+svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.log {
+  position: relative;
+  z-index: 1; /* di atas ekor */
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px 16px 10px;
+  overscroll-behavior: contain;
+}
+#bubble[data-mode="peek"] .log {
+  padding: 14px 18px;
+}
+.you {
+  margin: 0 0 6px;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+.reply {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.reply.error {
+  color: var(--danger);
+}
+.reply code,
+.reply pre {
+  font-family: "Cascadia Code", Consolas, monospace;
+  font-size: 12.5px;
+  background: var(--paper);
+  border-radius: 6px;
+}
+.reply code {
+  padding: 1px 5px;
+}
+.reply pre {
+  margin: 6px 0;
+  padding: 8px 10px;
+  overflow-x: auto;
+  white-space: pre;
+}
+.thinking {
+  color: var(--muted);
+  font-style: italic;
+}
+.thinking::after {
+  content: "…";
+  animation: dots 1.2s steps(3, end) infinite;
+}
+@keyframes dots {
+  0% {
+    clip-path: inset(0 100% 0 0);
+  }
+  100% {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+form {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  gap: 6px;
+  margin: 0 8px 8px;
+  padding: 5px 5px 5px 14px;
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow:
+    inset 2px 2px 5px var(--clay-lo),
+    inset -2px -2px 5px var(--clay-hi);
+}
+input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink);
+}
+input::placeholder {
+  color: var(--muted);
+}
+.send {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  color: #fff;
+  background: var(--tosca);
+  box-shadow: inset 2px 2px 4px rgba(255, 255, 255, 0.25);
+}
+.send:focus-visible,
+.icon:focus-visible {
+  outline: 2px solid var(--tosca);
+  outline-offset: 2px;
+}
+
+body[data-error]::after {
+  content: attr(data-error);
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--danger);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #bubble {
+    animation: none;
+  }
+}

@@ -1,0 +1,61 @@
+import { describe, expect, it } from "vitest";
+import { createBrain, LAND_TIME, WALK_SPEED } from "../brain.js";
+
+const run = (brain, seconds, dt = 1 / 60) => {
+  for (let t = 0; t < seconds; t += dt) brain.update(dt);
+};
+
+describe("brain", () => {
+  it("idles, then walks to a target facing the walking direction", () => {
+    const b = createBrain({ width: 1600, random: () => 0.9 });
+    expect(b.state).toBe("idle");
+    run(b, 5);
+    expect(b.state).toBe("walk");
+    expect(b.facing).toBe(1);
+    const before = b.x;
+    b.update(0.5);
+    expect(b.x - before).toBeCloseTo(WALK_SPEED / 2, 0);
+  });
+
+  it("stays put while busy (chat open)", () => {
+    const b = createBrain({ width: 1600 });
+    b.setBusy(true);
+    run(b, 20);
+    expect(b.state).toBe("idle");
+    expect(b.x).toBe(800);
+  });
+
+  it("is dragged with the cursor, falls when released and lands", () => {
+    const b = createBrain({ width: 1600 });
+    const ground = 900;
+    b.grabAt(800, 700, ground); // dipegang 200px di atas kaki
+    b.dragTo(500, 400, ground); // kursor naik 300px dan ke kiri
+    expect(b.state).toBe("drag");
+    expect(b.x).toBe(500);
+    expect(b.y).toBe(300);
+
+    b.release();
+    expect(b.state).toBe("fall");
+    run(b, 1);
+    expect(b.y).toBe(0);
+    expect(b.state).toBe("idle");
+  });
+
+  it("lands immediately when dropped on the floor", () => {
+    const b = createBrain({ width: 1600 });
+    b.grabAt(800, 700, 900);
+    b.release();
+    expect(b.state).toBe("land");
+    run(b, LAND_TIME + 0.1);
+    expect(b.state).toBe("idle");
+  });
+
+  it("never leaves the screen", () => {
+    const b = createBrain({ width: 1000 });
+    b.grabAt(500, 800, 900);
+    b.dragTo(-500, 800, 900);
+    expect(b.x).toBe(40);
+    b.dragTo(5000, 800, 900);
+    expect(b.x).toBe(960);
+  });
+});
