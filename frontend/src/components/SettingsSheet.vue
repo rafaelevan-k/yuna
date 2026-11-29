@@ -1,14 +1,13 @@
 <script setup>
-import { Check, FolderGit2, Trash2, X } from "lucide-vue-next";
+import { Check, Trash2, X } from "lucide-vue-next";
 import { AnimatePresence, motion } from "motion-v";
 import { computed, nextTick, reactive, ref, watch } from "vue";
 import { useEventListener } from "@vueuse/core";
-import { getRagStatus, indexProject, saveSettings } from "@/api/client";
+import { saveSettings } from "@/api/client";
 import ConfirmDialog from "@/components/ConfirmDialog.vue";
 import { useSettings } from "@/composables/useSettings";
 
 const open = defineModel("open", { type: Boolean, default: false });
-const emit = defineEmits(["project-changed"]);
 const { settings, loadSettings, setSettings, isProviderReady } = useSettings();
 
 const loading = ref(false);
@@ -24,7 +23,6 @@ const form = reactive({
 });
 const edits = reactive({}); // { [providerId]: { api_key, base_url, context_tokens } }
 const configuring = ref("anthropic");
-const rag = reactive({ status: null, path: "", busy: false, error: "" });
 
 const providers = computed(() => settings.value?.providers ?? {});
 const providerIds = computed(() => Object.keys(providers.value));
@@ -44,7 +42,7 @@ function applyServer(data) {
 
 async function load() {
   loading.value = true;
-  error.value = rag.error = "";
+  error.value = "";
   saved.value = false;
   const data = await loadSettings();
   if (data) {
@@ -53,8 +51,6 @@ async function load() {
   } else {
     error.value = "Backend Yuna belum bisa dihubungi. Jalankan backend dulu, lalu buka pengaturan lagi.";
   }
-  rag.status = await getRagStatus().catch(() => null);
-  if (rag.status?.root) rag.path = rag.status.root;
   loading.value = false;
 }
 
@@ -157,20 +153,6 @@ async function save() {
     error.value = e.message;
   } finally {
     saving.value = false;
-  }
-}
-
-async function runIndex() {
-  if (!rag.path.trim() || rag.busy) return;
-  rag.busy = true;
-  rag.error = "";
-  try {
-    rag.status = await indexProject(rag.path.trim());
-    emit("project-changed", rag.status);
-  } catch (e) {
-    rag.error = e.message;
-  } finally {
-    rag.busy = false;
   }
 }
 
@@ -409,38 +391,6 @@ const ease = [0.22, 1, 0.36, 1];
               {{ saving ? "Menyimpan…" : "Simpan pengaturan" }}
             </button>
           </div>
-
-          <!-- Project (RAG) -->
-          <section aria-labelledby="s-project" class="pt-4">
-            <h3 id="s-project" class="section-title">Project untuk mode Coding</h3>
-            <p class="section-hint">
-              Yuna membaca potongan kode yang relevan dari folder ini setiap kamu bertanya di mode Coding.
-            </p>
-            <div v-if="rag.status?.indexed" class="clay-press mt-4 flex items-start gap-3 rounded-2xl p-4">
-              <FolderGit2 :size="18" :stroke-width="1.75" class="mt-0.5 shrink-0 text-[var(--kunyit)]" />
-              <div class="min-w-0 text-[13.5px]">
-                <p class="truncate" :title="rag.status.root">{{ rag.status.root }}</p>
-                <p class="text-muted">{{ rag.status.files }} file, {{ rag.status.chunks }} potongan kode</p>
-              </div>
-            </div>
-            <form class="mt-3 flex gap-2" @submit.prevent="runIndex">
-              <input
-                v-model="rag.path"
-                class="field flex-1"
-                spellcheck="false"
-                placeholder="E:\Project\AppKamu"
-                aria-label="Path folder project"
-              />
-              <button
-                type="submit"
-                class="clay-sm shrink-0 rounded-full px-5 text-[14px] disabled:opacity-50"
-                :disabled="rag.busy || !rag.path.trim()"
-              >
-                {{ rag.busy ? "Membaca…" : rag.status?.indexed ? "Index ulang" : "Index" }}
-              </button>
-            </form>
-            <p v-if="rag.error" class="mt-2 text-[13px] text-danger">{{ rag.error }}</p>
-          </section>
         </div>
       </motion.aside>
     </motion.div>

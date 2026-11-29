@@ -42,7 +42,7 @@ Buka http://localhost:5173, klik ⚙️, isi API key provider yang mau dipakai.
 | Provider OpenAI-compatible lain | ⚙️ → chip provider → isi Base URL (atau pakai **Custom**) |
 | Baca file | 📎 upload, lalu "jelaskan isi file ini" atau sebut nama filenya |
 | Web search | Tanya hal terkini: "berita terbaru…", "harga…", "cuaca hari ini…" |
-| RAG kode project | ⚙️ → Project untuk Mode Coding → isi path → Index, lalu tanya di mode Coding |
+| RAG kode project | Mode Coding → chip project di atas kolom pesan → pilih project terakhir atau **Browse folder…** (dialog Windows, folder yang dipilih langsung dipakai). Tiap sesi punya project sendiri; sesi baru memakai project terakhir dan project terkunci setelah pesan pertama |
 | Buka aplikasi / folder | "buka notepad", "buka D:\Kuliah" (aplikasi hanya dari whitelist) |
 | Suara | 🔊 di bubble Yuna. Engine & suara di ⚙️ → Suara (TTS) |
 | Suara Jepang | Install & buka [AivisSpeech](https://aivis-project.com/) (gratis, lokal), lalu ⚙️ → Suara → AivisSpeech. Jawaban diterjemahkan ke bahasa Jepang oleh model chat untuk dibacakan; teks tetap bahasa Indonesia. Kalau AivisSpeech tidak berjalan, otomatis pakai Edge TTS |

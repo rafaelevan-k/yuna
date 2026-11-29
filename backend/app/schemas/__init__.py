@@ -92,14 +92,28 @@ class TTSResponse(BaseModel):
     engine: str | None = None  # engine yang benar-benar dipakai (bisa fallback ke edge)
 
 
-# ---------------------------------------------------------------- rag
-class RagIndexRequest(BaseModel):
+# ---------------------------------------------------------------- project (mode coding)
+class ProjectPath(BaseModel):
     path: str = Field(..., min_length=1, max_length=500)
 
 
-class RagStatus(BaseModel):
-    indexed: bool
-    root: str | None = None
+class ProjectInfo(BaseModel):
+    root: str
+    name: str
+    state: Literal["ready", "indexing", "none", "missing", "error"]
     files: int = 0
     chunks: int = 0
-    created_at: float | None = None
+    indexed_at: float | None = None
+    error: str | None = None
+
+
+class ProjectList(BaseModel):
+    projects: list[ProjectInfo]
+
+
+class SessionProject(BaseModel):
+    project: ProjectInfo | None = None
+
+
+class PickedFolder(BaseModel):
+    path: str | None = None  # None = dibatalkan

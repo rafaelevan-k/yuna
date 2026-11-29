@@ -47,7 +47,9 @@ function close() {
 </script>
 
 <template>
-  <div v-if="model || usage" class="mb-2 flex items-center justify-end gap-2.5 px-2 text-[12.5px] text-muted">
+  <div v-if="model || usage || $slots.default" class="mb-2 flex items-center gap-2.5 px-2 text-[12.5px] text-muted">
+    <!-- Kiri: mis. pemilih project di mode coding -->
+    <div class="mr-auto min-w-0"><slot /></div>
     <span v-if="model" class="truncate" :title="`Model: ${model}`">{{ model }}</span>
 
     <div v-if="usage" ref="root" class="relative" @mouseenter="show" @mouseleave="hide">

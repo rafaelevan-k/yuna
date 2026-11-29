@@ -190,7 +190,8 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
         message_tokens=estimate_tokens(message),
         history_cap=get_settings().history_token_budget,
     )
-    turn_context = build_turn_context(mode, message, file_context, budget.turn_context_tokens)
+    project_root = memory.get_session_project(session_id) if mode == "coding" else None
+    turn_context = build_turn_context(mode, message, file_context, budget.turn_context_tokens, project_root)
     history = fit_history(
         memory.get_history(session_id, limit=get_settings().history_limit, after_id=summarized_upto),
         budget.history_tokens(estimate_tokens(turn_context)),

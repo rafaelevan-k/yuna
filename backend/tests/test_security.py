@@ -1,3 +1,5 @@
+import pytest
+
 from fastapi.testclient import TestClient
 
 from app.main import app
@@ -24,6 +26,17 @@ def test_preflight_allows_private_network(client):
     )
     assert r.status_code == 200
     assert r.headers["access-control-allow-private-network"] == "true"
+
+
+@pytest.mark.parametrize("method,path", [
+    ("PUT", "/api/sessions/s1/project"),
+    ("PATCH", "/api/sessions/s1"),
+    ("DELETE", "/api/sessions/s1"),
+])
+def test_preflight_allows_every_method_the_frontend_uses(client, method, path):
+    r = client.options(path, headers={"Origin": GOOD_ORIGIN, "Access-Control-Request-Method": method,
+                                      "Access-Control-Request-Headers": "content-type"})
+    assert r.status_code == 200 and method in r.headers["access-control-allow-methods"]
 
 
 def test_session_id_is_validated(client):

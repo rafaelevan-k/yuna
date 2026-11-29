@@ -3,15 +3,16 @@ import { useMediaQuery } from "@vueuse/core";
 import { ArrowDown } from "lucide-vue-next";
 import { AnimatePresence, MotionConfig, motion } from "motion-v";
 import { computed, nextTick, onMounted, ref, watch, watchEffect } from "vue";
-import { getRagStatus } from "@/api/client";
 import ChatComposer from "@/components/ChatComposer.vue";
 import ChatMessage from "@/components/ChatMessage.vue";
 import ComposerMeta from "@/components/ComposerMeta.vue";
+import ProjectPicker from "@/components/ProjectPicker.vue";
 import SessionSidebar from "@/components/SessionSidebar.vue";
 import SettingsSheet from "@/components/SettingsSheet.vue";
 import TopBar from "@/components/TopBar.vue";
 import WelcomeScreen from "@/components/WelcomeScreen.vue";
 import { useChat } from "@/composables/useChat";
+import { useProject } from "@/composables/useProject";
 import { useSessions } from "@/composables/useSessions";
 import { useSettings } from "@/composables/useSettings";
 import { useSmoothScroll } from "@/composables/useSmoothScroll";
@@ -43,7 +44,10 @@ const {
 });
 const { panelOpen, loadSettings, isProviderReady, settings } = useSettings();
 const { preparingId, speakingId, error: speechError, speak } = useSpeech();
-const project = ref(null);
+// Project (folder kode) per sesi coding
+const projectCtl = useProject(sessionId, mode, messages);
+const { project } = projectCtl;
+const projectPicker = ref(null);
 
 // Aksen (tosca / kunyit) mengikuti mode
 watchEffect(() => {
@@ -116,7 +120,6 @@ onMounted(async () => {
 
   const s = await loadSettings();
   if (s && !isProviderReady(s.model.provider)) panelOpen.value = true;
-  project.value = await getRagStatus().catch(() => null);
 });
 
 const ease = [0.22, 1, 0.36, 1];
@@ -174,7 +177,7 @@ const sidebarProps = computed(() => ({
               :mode="mode"
               :project="project"
               @pick="(p) => onSend(p, null)"
-              @open-settings="panelOpen = true"
+              @choose-project="projectPicker?.show()"
             />
             <div v-else class="flex flex-col gap-7 pt-6 pb-10">
               <ChatMessage
@@ -215,7 +218,18 @@ const sidebarProps = computed(() => ({
           <p v-if="speechError" class="mb-2 px-2 text-[13px] text-danger" role="alert">
             Suara gagal diputar: {{ speechError }}
           </p>
-          <ComposerMeta :model="activeModel" :usage="contextUsage" />
+          <ComposerMeta :model="activeModel" :usage="contextUsage">
+            <ProjectPicker
+              v-if="mode === 'coding'"
+              ref="projectPicker"
+              :project="project"
+              :recent="projectCtl.recent.value"
+              :locked="projectCtl.locked.value"
+              :choose="projectCtl.choose"
+              :reindex="projectCtl.reindex"
+              :refresh-recent="projectCtl.refreshRecent"
+            />
+          </ComposerMeta>
           <ChatComposer :is-streaming="isStreaming" :mode="mode" @send="onSend" @stop="stop" />
         </footer>
       </div>
@@ -255,6 +269,6 @@ const sidebarProps = computed(() => ({
       </motion.div>
     </AnimatePresence>
 
-    <SettingsSheet v-model:open="panelOpen" @project-changed="(s) => (project = s)" />
+    <SettingsSheet v-model:open="panelOpen" />
   </MotionConfig>
 </template>

@@ -4,6 +4,7 @@ Indexer project untuk mode coding.
 CLI:
     python -m app.services.rag.indexer "E:\\Project\\AppKamu"
 """
+import hashlib
 import json
 import os
 import sys
@@ -30,7 +31,18 @@ CHUNK_LINES = 60
 OVERLAP_LINES = 10
 
 
-def index_path() -> Path:
+def normalize_root(root: str | Path) -> Path:
+    return Path(root).expanduser().resolve()
+
+
+def index_path(root: str | Path) -> Path:
+    """Satu file index per project (nama dari hash path), jadi tiap sesi bisa pakai project berbeda."""
+    key = os.path.normcase(str(normalize_root(root)))
+    return get_settings().rag_dir / f"{hashlib.sha1(key.encode('utf-8')).hexdigest()[:16]}.json"
+
+
+def legacy_index_path() -> Path:
+    """Index versi lama (satu project global dari Settings)."""
     return get_settings().rag_dir / "index.json"
 
 
@@ -72,7 +84,7 @@ def iter_project_files(root: Path):
 
 
 def index_project(root: str | Path) -> dict:
-    root = Path(root).expanduser().resolve()
+    root = normalize_root(root)
     if not root.is_dir():
         raise ValueError(f"Folder tidak ditemukan: {root}")
 
@@ -97,7 +109,7 @@ def index_project(root: str | Path) -> dict:
     meta = {"root": str(root), "files": files, "chunks": len(chunks), "created_at": time.time()}
     data = {"version": 1, "meta": meta, "chunks": chunks, "bm25": BM25().build(docs).to_dict()}
 
-    out = index_path()
+    out = index_path(root)
     out.parent.mkdir(parents=True, exist_ok=True)
     tmp = out.with_suffix(".tmp")
     tmp.write_text(json.dumps(data), encoding="utf-8")

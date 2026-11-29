@@ -140,6 +140,16 @@ export const saveSettings = (patch) => request("/api/settings", { method: "POST"
 // ------------------------------------------------------------------ tts
 export const synthesizeSpeech = (text) => request("/api/tts", { method: "POST", json: { text } });
 
-// ------------------------------------------------------------------ rag
-export const getRagStatus = () => request("/api/rag");
-export const indexProject = (path) => request("/api/rag/index", { method: "POST", json: { path } });
+// ------------------------------------------------------------------ project (mode coding)
+/** Project terakhir dipakai: [{ root, name, state, files, chunks, error }] */
+export const listProjects = () => request("/api/projects").then((d) => d.projects);
+/** Buka dialog pilih folder Windows di PC; { path } atau { path: null } kalau dibatalkan. */
+export const pickFolder = (initial = "") =>
+  request("/api/projects/pick", { method: "POST", json: initial ? { path: initial } : undefined });
+export const reindexProject = (path) => request("/api/projects/reindex", { method: "POST", json: { path } });
+export const getSessionProject = (sessionId) =>
+  request(`/api/sessions/${encodeURIComponent(sessionId)}/project`).then((d) => d.project);
+export const setSessionProject = (sessionId, path) =>
+  request(`/api/sessions/${encodeURIComponent(sessionId)}/project`, { method: "PUT", json: { path } }).then(
+    (d) => d.project,
+  );

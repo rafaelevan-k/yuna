@@ -62,9 +62,9 @@ def web_context(message: str) -> str:
     return f"Hasil pencarian web (sebutkan sumbernya kalau relevan):\n{lines}"
 
 
-def rag_context(message: str, max_tokens: int) -> str:
+def rag_context(message: str, max_tokens: int, project_root: str | None) -> str:
     try:
-        chunks = rag.retrieve(message)
+        chunks = rag.retrieve(message, project_root)
     except Exception as e:
         logger.warning("RAG dilewati: %s", e)
         return ""
@@ -79,8 +79,11 @@ def rag_context(message: str, max_tokens: int) -> str:
     return ("Potongan kode project yang relevan:\n" + "\n\n".join(parts)) if parts else ""
 
 
-def build_turn_context(mode: str, message: str, file_context: str = "", max_tokens: int = 100_000) -> str:
-    """Konteks untuk pesan ini saja, dipotong supaya muat di max_tokens."""
+def build_turn_context(
+    mode: str, message: str, file_context: str = "", max_tokens: int = 100_000, project_root: str | None = None
+) -> str:
+    """Konteks untuk pesan ini saja, dipotong supaya muat di max_tokens.
+    project_root: folder project sesi coding ini (None = belum dipilih)."""
     parts = [_clock_and_files()]
     remaining = max_tokens - estimate_tokens(parts[0])
 
@@ -89,8 +92,11 @@ def build_turn_context(mode: str, message: str, file_context: str = "", max_toke
         file_part = truncate_to_tokens(file_context, int(remaining * 0.8))
         parts.append(file_part)
         remaining -= estimate_tokens(file_part)
-    if mode == "coding" and remaining > 200:
-        code = rag_context(message, remaining)
+    if mode == "coding" and project_root:
+        parts.append(f"Project sesi ini: {project_root}")
+        remaining -= estimate_tokens(parts[-1])
+    if mode == "coding" and project_root and remaining > 200:
+        code = rag_context(message, remaining, project_root)
         if code:
             parts.append(code)
             remaining -= estimate_tokens(code)

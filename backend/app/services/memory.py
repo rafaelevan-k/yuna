@@ -36,6 +36,16 @@ CREATE TABLE IF NOT EXISTS session_summaries (
     upto_id INTEGER NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+-- Project (folder kode) untuk mode coding: dipilih per sesi, dan daftar project terakhir
+CREATE TABLE IF NOT EXISTS projects (
+    root TEXT PRIMARY KEY,
+    last_used TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS session_projects (
+    session_id TEXT PRIMARY KEY,
+    root TEXT NOT NULL
+);
 """
 
 
@@ -232,3 +242,46 @@ def delete_session(session_id: str) -> None:
         conn.execute("DELETE FROM session_messages WHERE session_id = ?", (session_id,))
         conn.execute("DELETE FROM session_summaries WHERE session_id = ?", (session_id,))
         conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        conn.execute("DELETE FROM session_projects WHERE session_id = ?", (session_id,))
+
+
+# ------------------------------------------------------------------ project (mode coding)
+def set_session_project(session_id: str, root: str) -> None:
+    now = datetime.now().isoformat()
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            "INSERT INTO session_projects (session_id, root) VALUES (?, ?) "
+            "ON CONFLICT(session_id) DO UPDATE SET root = excluded.root",
+            (session_id, root),
+        )
+        conn.execute(
+            "INSERT INTO projects (root, last_used) VALUES (?, ?) "
+            "ON CONFLICT(root) DO UPDATE SET last_used = excluded.last_used",
+            (root, now),
+        )
+
+
+def get_session_project(session_id: str) -> str | None:
+    with closing(_connect()) as conn:
+        row = conn.execute("SELECT root FROM session_projects WHERE session_id = ?", (session_id,)).fetchone()
+    return row[0] if row else None
+
+
+def add_recent_project(root: str) -> None:
+    with closing(_connect()) as conn, conn:
+        conn.execute(
+            "INSERT INTO projects (root, last_used) VALUES (?, ?) ON CONFLICT(root) DO NOTHING",
+            (root, datetime.now().isoformat()),
+        )
+
+
+def recent_projects(limit: int = 8) -> list[str]:
+    with closing(_connect()) as conn:
+        rows = conn.execute("SELECT root FROM projects ORDER BY last_used DESC LIMIT ?", (limit,)).fetchall()
+    return [r[0] for r in rows]
+
+
+def forget_project(root: str) -> None:
+    """Hapus dari daftar project terakhir (sesi lama yang memakainya tidak berubah)."""
+    with closing(_connect()) as conn, conn:
+        conn.execute("DELETE FROM projects WHERE root = ?", (root,))

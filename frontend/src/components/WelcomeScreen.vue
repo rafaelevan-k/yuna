@@ -4,9 +4,9 @@ import { computed } from "vue";
 
 const props = defineProps({
   mode: { type: String, required: true },
-  project: { type: Object, default: null }, // status RAG
+  project: { type: Object, default: null }, // project sesi coding ini
 });
-const emit = defineEmits(["pick", "open-settings"]);
+const emit = defineEmits(["pick", "choose-project"]);
 
 const COPY = {
   chat: {
@@ -22,7 +22,7 @@ const COPY = {
     greeting: "Mau ngoding apa?",
     sub: "Tanya soal kode, arsitektur, atau error yang lagi bikin pusing.",
     prompts: [
-      "Jelaskan struktur project yang sudah di-index",
+      "Jelaskan struktur project ini",
       "Cari bagian kode yang rawan bug",
       "Bikinin unit test untuk fungsi yang paling penting",
     ],
@@ -31,7 +31,6 @@ const COPY = {
 
 const copy = computed(() => COPY[props.mode] ?? COPY.chat);
 const words = computed(() => copy.value.greeting.split(" "));
-const projectName = computed(() => props.project?.root?.split(/[\\/]/).filter(Boolean).pop());
 
 const ease = [0.22, 1, 0.36, 1];
 </script>
@@ -65,13 +64,19 @@ const ease = [0.22, 1, 0.36, 1];
       <p class="mt-4 max-w-[46ch] text-[16px] leading-relaxed text-muted">{{ copy.sub }}</p>
 
       <p v-if="mode === 'coding'" class="mt-3 text-[14px] text-muted">
-        <template v-if="project?.indexed">
-          Project aktif: <span class="text-ink">{{ projectName }}</span> ({{ project.files }} file)
+        <template v-if="project">
+          Project sesi ini: <span class="text-ink">{{ project.name }}</span>
+          <template v-if="project.state === 'ready'"> ({{ project.files }} file)</template>
+          <template v-else-if="project.state === 'indexing'"> (lagi aku baca…)</template>
+          ·
+          <button class="accent-transition text-accent underline underline-offset-4" @click="emit('choose-project')">
+            Ganti
+          </button>
         </template>
         <template v-else>
-          Belum ada project yang di-index, jadi aku belum bisa lihat kodenya.
-          <button class="accent-transition text-accent underline underline-offset-4" @click="emit('open-settings')">
-            Index project
+          Pilih folder project dulu supaya aku bisa lihat kodenya.
+          <button class="accent-transition text-accent underline underline-offset-4" @click="emit('choose-project')">
+            Pilih project
           </button>
         </template>
       </p>
