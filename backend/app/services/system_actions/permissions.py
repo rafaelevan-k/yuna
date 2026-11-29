@@ -10,7 +10,8 @@ import os
 from enum import Enum
 from pathlib import Path
 
-from app.services.system_actions.apps import ALLOWED_APPS
+from app.services.system_actions.apps import find_app
+from app.services.system_actions.folders import known_folder
 
 # Ekstensi yang kalau dibuka dengan os.startfile akan MENJALANKAN sesuatu.
 BLOCKED_EXTENSIONS = {
@@ -46,8 +47,10 @@ def classify_target(target: str) -> tuple[TargetKind, str]:
         return TargetKind.NONE, ""
 
     if is_app_name(target):
-        if target.lower() in ALLOWED_APPS:
-            return TargetKind.APP, target.lower()
+        if app := find_app(target):
+            return TargetKind.APP, app
+        if folder := known_folder(target):
+            return TargetKind.PATH, folder
         return TargetKind.NONE, ""
 
     try:

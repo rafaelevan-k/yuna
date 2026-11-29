@@ -1,33 +1,129 @@
-import platform
-import subprocess
+"""
+Aplikasi yang boleh dibuka dari chat (whitelist) dan cara menemukannya di PC.
 
-# Hanya aplikasi di whitelist ini yang boleh dibuka dari chat.
-ALLOWED_APPS = {
-    "notepad": "notepad",
-    "vscode": "code",
-    "chrome": "chrome",
-    "explorer": "explorer",
-    "spotify": "spotify",
-    "whatsapp": "whatsapp",
-    "edge": "msedge",
-    "word": "winword",
-    "excel": "excel",
-    "powerpoint": "powerpnt",
-    "cmd": "cmd",
+Setiap aplikasi punya beberapa nama panggilan ("vs code", "visual studio code")
+dan beberapa cara dibuka: nama program (dicari di PATH / App Paths Windows)
+atau protokol URI ("whatsapp:") untuk aplikasi dari Microsoft Store.
+Sebelum bilang "sudah dibuka", aplikasinya dipastikan ada dulu.
+"""
+import os
+import platform
+import shutil
+import subprocess
+from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class App:
+    label: str                      # nama yang ditampilkan ke user
+    aliases: tuple[str, ...]        # nama panggilan (huruf kecil)
+    launch: tuple[str, ...]         # nama program atau "skema:" (dicoba berurutan)
+
+
+APPS: dict[str, App] = {
+    "notepad": App("Notepad", ("notepad", "note pad"), ("notepad",)),
+    "vscode": App("VS Code", ("vscode", "vs code", "visual studio code", "code"), ("code", "vscode:")),
+    "chrome": App("Chrome", ("chrome", "google chrome"), ("chrome",)),
+    "edge": App("Edge", ("edge", "microsoft edge", "msedge"), ("msedge", "microsoft-edge:")),
+    "explorer": App("File Explorer", ("explorer", "file explorer", "windows explorer", "file manager"), ("explorer",)),
+    "spotify": App("Spotify", ("spotify",), ("spotify", "spotify:")),
+    "whatsapp": App("WhatsApp", ("whatsapp", "wa", "whatsapp desktop"), ("whatsapp", "whatsapp:")),
+    "word": App("Word", ("word", "microsoft word", "ms word"), ("winword",)),
+    "excel": App("Excel", ("excel", "microsoft excel", "ms excel"), ("excel",)),
+    "powerpoint": App("PowerPoint", ("powerpoint", "microsoft powerpoint", "ms powerpoint", "ppt"), ("powerpnt",)),
+    "cmd": App("Command Prompt", ("cmd", "command prompt"), ("cmd",)),
+    "powershell": App("PowerShell", ("powershell",), ("powershell",)),
+    "terminal": App("Windows Terminal", ("terminal", "windows terminal", "wt"), ("wt",)),
+    "calculator": App("Kalkulator", ("kalkulator", "calculator", "calc"), ("calc",)),
+    "paint": App("Paint", ("paint", "mspaint", "ms paint"), ("mspaint", "ms-paint:")),
+    "taskmgr": App("Task Manager", ("task manager", "taskmgr"), ("taskmgr",)),
+    "settings": App("Pengaturan Windows", ("pengaturan windows", "settings windows", "windows settings"),
+                    ("ms-settings:",)),
 }
 
+# Untuk kompatibilitas: kunci whitelist → app
+ALLOWED_APPS = APPS
 
-def open_app(app: str) -> str:
-    app = app.lower()
-    if app not in ALLOWED_APPS:
-        return f"Aku tidak diizinkan membuka aplikasi '{app}'."
+_ALIASES = {alias: key for key, app in APPS.items() for alias in (key, *app.aliases)}
 
-    command = ALLOWED_APPS[app]  # konstanta, bukan input user
+
+def find_app(name: str) -> str | None:
+    """Nama panggilan → kunci aplikasi di whitelist ("VS Code" → "vscode"), atau None."""
+    name = " ".join(name.lower().split())
+    if name in _ALIASES:
+        return _ALIASES[name]
+    if name.endswith("nya") and name[:-3].strip() in _ALIASES:  # "notepadnya"
+        return _ALIASES[name[:-3].strip()]
+    return None
+
+
+def app_labels() -> str:
+    return ", ".join(app.label for app in APPS.values())
+
+
+# ------------------------------------------------------------------ menemukan program
+def _app_path(program: str) -> str | None:
+    """Program terdaftar di App Paths Windows (Chrome, Office, VS Code, ...)."""
     try:
-        if platform.system() == "Windows":
-            subprocess.Popen(f'start "" "{command}"', shell=True)
-        else:
-            subprocess.Popen([command])
-        return f"Aplikasi {app} sudah aku buka."
-    except Exception as e:
-        return f"Gagal membuka aplikasi {app}: {e}"
+        import winreg
+    except ImportError:
+        return None
+    key = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + program + ".exe"
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            with winreg.OpenKey(hive, key) as k:
+                path = os.path.expandvars(winreg.QueryValue(k, None).strip('"'))
+            if os.path.isfile(path):
+                return path
+        except OSError:
+            continue
+    return None
+
+
+def _uri_registered(scheme: str) -> bool:
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, scheme) as k:
+            winreg.QueryValueEx(k, "URL Protocol")
+        return True
+    except (ImportError, OSError):
+        return False
+
+
+def resolve(key: str) -> str | None:
+    """Path program / URI untuk membuka aplikasi ini, atau None kalau tidak terpasang."""
+    for target in APPS[key].launch:
+        if target.endswith(":"):
+            if _uri_registered(target[:-1]):
+                return target
+            continue
+        path = _app_path(target)
+        if path:
+            return path
+        found = shutil.which(target)
+        # code.cmd dkk. memunculkan jendela console; lebih baik lewat URI kalau ada
+        if found and not found.lower().endswith((".cmd", ".bat")):
+            return found
+    return None
+
+
+def _launch(target: str) -> None:
+    if platform.system() == "Windows":
+        os.startfile(target)  # target = program/URI dari whitelist, bukan input user
+    else:
+        subprocess.Popen([target])
+
+
+def open_app(key: str) -> str:
+    key = find_app(key) or key
+    if key not in APPS:
+        return f"Aku tidak diizinkan membuka aplikasi '{key}'. Yang bisa aku buka: {app_labels()}."
+    app = APPS[key]
+    target = resolve(key)
+    if not target:
+        return f"Aku nggak menemukan {app.label} di PC ini, Revs. Sepertinya belum terpasang."
+    try:
+        _launch(target)
+    except OSError as e:
+        return f"Gagal membuka {app.label}: {e}"
+    return f"{app.label} sudah aku buka, Revs."
