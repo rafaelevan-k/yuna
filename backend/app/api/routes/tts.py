@@ -6,6 +6,8 @@ from fastapi.responses import FileResponse, StreamingResponse
 from app.schemas import TTSRequest, TTSResponse
 from app.services import tts
 from app.services.settings_store import get_tts_config
+from app.services.tts import aivis
+from app.services.tts.engines import DEFAULT_TTS
 
 router = APIRouter(prefix="/tts", tags=["tts"])
 
@@ -19,11 +21,14 @@ def text_to_speech(req: TTSRequest):
     /api/tts/stream/<id>: file cache kalau sudah ada, atau streaming kalau belum.
     """
     cfg = get_tts_config()
+    if cfg["engine"] == "aivis" and not aivis.is_running():
+        # AivisSpeech belum dibuka → tetap bersuara lewat Edge TTS (bahasa Indonesia)
+        cfg = dict(DEFAULT_TTS)
     try:
         audio_id, _cached = tts.prepare(req.text, cfg["engine"], cfg["voice"])
     except tts.TTSError as e:
         raise HTTPException(status_code=400, detail=str(e))
-    return {"audio_url": f"/api/tts/stream/{audio_id}"}
+    return {"audio_url": f"/api/tts/stream/{audio_id}", "engine": cfg["engine"]}
 
 
 @router.get("/stream/{audio_id}")

@@ -77,7 +77,24 @@ function onProviderChange() {
 }
 
 function onEngineChange() {
-  form.tts.voice = ttsEngines.value[form.tts.engine]?.default_voice ?? "";
+  const engine = ttsEngines.value[form.tts.engine];
+  // AivisSpeech: default = suara pertama yang terpasang di aplikasinya
+  form.tts.voice = engine?.default_voice || engine?.voices?.[0] || "";
+}
+
+const voiceLabel = (v) => ttsEngines.value[form.tts.engine]?.voice_labels?.[v] ?? v;
+const aivisOffline = computed(() => form.tts.engine === "aivis" && !ttsEngines.value.aivis?.available);
+const checkingVoices = ref(false);
+
+/** Muat ulang daftar suara (mis. setelah AivisSpeech dibuka) tanpa mengubah isian form. */
+async function refreshVoices() {
+  checkingVoices.value = true;
+  const data = await loadSettings();
+  checkingVoices.value = false;
+  if (!data) return;
+  setSettings(data);
+  const engine = data.tts_engines[form.tts.engine];
+  if (engine?.voices.length && !engine.voices.includes(form.tts.voice)) form.tts.voice = engine.voices[0];
 }
 
 function keyStatus(id) {
@@ -302,9 +319,33 @@ const ease = [0.22, 1, 0.36, 1];
               <select v-model="form.tts.engine" class="field" aria-label="Engine suara" @change="onEngineChange">
                 <option v-for="(e, id) in ttsEngines" :key="id" :value="id">{{ e.label }}</option>
               </select>
-              <select v-model="form.tts.voice" class="field" aria-label="Pilihan suara">
-                <option v-for="v in ttsEngines[form.tts.engine]?.voices ?? []" :key="v" :value="v">{{ v }}</option>
+              <select
+                v-model="form.tts.voice"
+                class="field"
+                aria-label="Pilihan suara"
+                :disabled="!ttsEngines[form.tts.engine]?.voices?.length"
+              >
+                <option v-if="!ttsEngines[form.tts.engine]?.voices?.length" value="">Belum ada suara</option>
+                <option v-for="v in ttsEngines[form.tts.engine]?.voices ?? []" :key="v" :value="v">
+                  {{ voiceLabel(v) }}
+                </option>
               </select>
+            </div>
+            <div v-if="aivisOffline" class="mt-3 flex items-start gap-3 text-[13px] text-muted">
+              <p class="flex-1">
+                AivisSpeech belum berjalan, jadi Yuna sementara bicara pakai Edge TTS. Install gratis dari
+                <a href="https://aivis-project.com/" target="_blank" rel="noopener" class="text-accent underline">
+                  aivis-project.com</a
+                >, buka aplikasinya, lalu cek lagi.
+              </p>
+              <button
+                type="button"
+                class="field shrink-0 !w-auto px-3"
+                :disabled="checkingVoices"
+                @click="refreshVoices"
+              >
+                {{ checkingVoices ? "Mengecek…" : "Cek lagi" }}
+              </button>
             </div>
           </section>
 

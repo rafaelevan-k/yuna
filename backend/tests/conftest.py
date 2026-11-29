@@ -37,6 +37,11 @@ def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(titles, "run_in_background", lambda fn: None)
     titles._pending.clear()
     compaction._compacting.clear()
+    # Jangan menyentuh AivisSpeech sungguhan yang mungkin sedang berjalan di PC
+    from app.services.tts import aivis
+
+    monkeypatch.setattr(aivis, "list_voices", lambda timeout=3.0: None)
+    monkeypatch.setattr(aivis, "is_running", lambda: False)
     yield tmp_path / "data"
     get_settings.cache_clear()
 

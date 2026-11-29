@@ -89,6 +89,7 @@ class TTSRequest(BaseModel):
 
 class TTSResponse(BaseModel):
     audio_url: str
+    engine: str | None = None  # engine yang benar-benar dipakai (bisa fallback ke edge)
 
 
 # ---------------------------------------------------------------- rag

@@ -4,7 +4,8 @@ Text-to-speech: membersihkan teks, memilih engine, mengelola file audio.
 Alur (supaya suara cepat mulai, bahkan untuk jawaban panjang):
 1. prepare()      → validasi teks, cek cache. Kalau belum ada, simpan "job".
 2. stream_audio() → Edge TTS: potongan MP3 dialirkan ke browser sambil disimpan
-                    ke cache. Coqui (tidak bisa streaming): file dibuat utuh dulu.
+                    ke cache. Coqui / AivisSpeech (tidak bisa streaming): file
+                    dibuat utuh dulu (AivisSpeech: diterjemahkan ke Jepang dulu).
 Teks + engine + suara yang sama selalu dipakai ulang dari cache.
 """
 import hashlib
@@ -131,9 +132,16 @@ async def render_file(audio_id: str) -> Path:
         if engine == "edge":
             from app.services.tts import edge
             await edge.synthesize(clean, voice, output)
+        elif engine == "aivis":
+            from app.services.tts import aivis, translate
+            japanese = await run_in_threadpool(translate.to_japanese, clean)
+            await run_in_threadpool(aivis.synthesize, japanese, voice, output)
         else:
             from app.services.tts import coqui
             await run_in_threadpool(coqui.synthesize, clean, voice, output)
+    except TTSError:
+        output.unlink(missing_ok=True)
+        raise
     except ImportError as e:
         raise TTSError(f"Engine '{engine}' belum terpasang: {e.name or e}. Lihat README.") from e
     except Exception as e:

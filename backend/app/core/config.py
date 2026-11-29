@@ -32,6 +32,8 @@ class Settings(BaseSettings):
 
     data_dir: Path = BACKEND_DIR / "data"
     voices_dir: Path = BACKEND_DIR / "assets" / "voices"
+    # AivisSpeech Engine (TTS bahasa Jepang, jalan lokal). Port default aplikasinya 10101.
+    aivis_url: str = "http://127.0.0.1:10101"
 
     # Origin tambahan (mis. domain Vercel), dipisah koma
     allowed_origins: str = ""

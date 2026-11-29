@@ -45,6 +45,7 @@ Buka http://localhost:5173, klik ⚙️, isi API key provider yang mau dipakai.
 | RAG kode project | ⚙️ → Project untuk Mode Coding → isi path → Index, lalu tanya di mode Coding |
 | Buka aplikasi / folder | "buka notepad", "buka D:\Kuliah" (aplikasi hanya dari whitelist) |
 | Suara | 🔊 di bubble Yuna. Engine & suara di ⚙️ → Suara (TTS) |
+| Suara Jepang | Install & buka [AivisSpeech](https://aivis-project.com/) (gratis, lokal), lalu ⚙️ → Suara → AivisSpeech. Jawaban diterjemahkan ke bahasa Jepang oleh model chat untuk dibacakan; teks tetap bahasa Indonesia. Kalau AivisSpeech tidak berjalan, otomatis pakai Edge TTS |
 
 ## Deploy frontend ke Vercel
 

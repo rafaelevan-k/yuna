@@ -9,11 +9,13 @@ import copy
 import ipaddress
 import json
 import os
+import re
 import threading
 from urllib.parse import urlparse
 
 from app.core.config import get_settings
 from app.services.llm.presets import PRESETS
+from app.services.tts import aivis
 from app.services.tts.engines import DEFAULT_TTS, TTS_ENGINES
 
 DEFAULTS = {
@@ -176,6 +178,13 @@ def public_settings() -> dict:
         eid: {"label": e["label"], "voices": e["voices"], "default_voice": e["default_voice"], "note": e["note"]}
         for eid, e in TTS_ENGINES.items()
     }
+    # Suara AivisSpeech dibaca langsung dari aplikasinya (bisa berubah kalau model ditambah)
+    aivis_voices = aivis.list_voices()
+    tts_engines["aivis"].update(
+        available=aivis_voices is not None,
+        voices=[v for v, _ in aivis_voices or []],
+        voice_labels=dict(aivis_voices or []),
+    )
     return {
         "model": data["model"],
         "auto_compact": data["auto_compact"],
@@ -236,7 +245,12 @@ def update_settings(patch: dict) -> dict:
                 raise SettingsError(f"Engine TTS '{tts['engine']}' tidak dikenal.")
             if tts["engine"] != data["tts"]["engine"]:
                 data["tts"] = {"engine": tts["engine"], "voice": TTS_ENGINES[tts["engine"]]["default_voice"]}
-        if tts.get("voice"):
+        if tts.get("voice") and data["tts"]["engine"] == "aivis":
+            # style id AivisSpeech: angka; daftarnya dinamis jadi cukup cek formatnya
+            if not re.fullmatch(r"\d{1,12}", tts["voice"]):
+                raise SettingsError(f"Suara '{tts['voice']}' tidak valid.")
+            data["tts"]["voice"] = tts["voice"]
+        elif tts.get("voice"):
             if tts["voice"] not in TTS_ENGINES[data["tts"]["engine"]]["voices"]:
                 raise SettingsError(f"Suara '{tts['voice']}' tidak tersedia.")
             data["tts"]["voice"] = tts["voice"]

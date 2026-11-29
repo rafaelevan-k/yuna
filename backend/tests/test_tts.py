@@ -86,3 +86,67 @@ def test_same_text_is_served_from_cache(fake_edge):
 def test_edge_tts_real(data_dir):
     name = asyncio.run(tts.synthesize("Halo Revs, aku Yuna.", "edge", "id-ID-GadisNeural"))
     assert (data_dir / "tts" / name).stat().st_size > 1000
+
+
+# ------------------------------------------------------------------ AivisSpeech (Jepang)
+@pytest.fixture
+def fake_aivis(monkeypatch):
+    """AivisSpeech palsu yang 'berjalan', plus penerjemah palsu."""
+    from app.services.tts import aivis, translate
+
+    calls = {"translate": [], "synth": []}
+    monkeypatch.setattr(aivis, "is_running", lambda: True)
+    monkeypatch.setattr(aivis, "list_voices", lambda timeout=3.0: [("888", "Anneli – ノーマル"), ("889", "Anneli – 上機嫌")])
+    monkeypatch.setattr(translate, "to_japanese", lambda text: calls["translate"].append(text) or "こんにちは、レブス！")
+
+    def synth(text, voice, output):
+        calls["synth"].append((text, voice))
+        output.write_bytes(b"RIFF-wav")
+
+    monkeypatch.setattr(aivis, "synthesize", synth)
+    return calls
+
+
+def test_aivis_speaks_japanese_translation(client, fake_aivis, data_dir):
+    r = client.post("/api/settings", json={"tts": {"engine": "aivis", "voice": "889"}})
+    assert r.status_code == 200, r.text
+
+    res = client.post("/api/tts", json={"text": "Halo **Revs**!"}).json()
+    assert res["engine"] == "aivis"
+    audio = client.get(res["audio_url"])
+    assert audio.headers["content-type"] == "audio/wav" and audio.content == b"RIFF-wav"
+    assert fake_aivis["translate"] == ["Halo Revs!"]  # teks bersih yang diterjemahkan
+    assert fake_aivis["synth"] == [("こんにちは、レブス！", "889")]
+
+    # Diputar ulang → dari cache, tanpa terjemah / sintesis lagi
+    again = client.post("/api/tts", json={"text": "Halo Revs!"}).json()
+    assert client.get(again["audio_url"]).content == b"RIFF-wav"
+    assert len(fake_aivis["translate"]) == 1 and len(fake_aivis["synth"]) == 1
+
+
+def test_aivis_offline_falls_back_to_edge(client, fake_edge, monkeypatch):
+    from app.services.tts import aivis
+
+    client.post("/api/settings", json={"tts": {"engine": "aivis"}})
+    monkeypatch.setattr(aivis, "is_running", lambda: False)
+    res = client.post("/api/tts", json={"text": "halo"}).json()
+    assert res["engine"] == "edge"
+    assert client.get(res["audio_url"]).content == b"ID3-audio--end"
+    assert fake_edge == [("halo", "id-ID-GadisNeural")]
+
+
+def test_aivis_voices_listed_in_settings(client, fake_aivis):
+    engines = client.get("/api/settings").json()["tts_engines"]
+    assert engines["aivis"]["available"] is True
+    assert engines["aivis"]["voices"] == ["888", "889"]
+    assert engines["aivis"]["voice_labels"]["889"] == "Anneli – 上機嫌"
+    client.post("/api/settings", json={"tts": {"engine": "aivis"}})
+    assert client.post("/api/settings", json={"tts": {"voice": "bukan-angka"}}).status_code == 400
+
+
+def test_aivis_unavailable_in_settings(client, monkeypatch):
+    from app.services.tts import aivis
+
+    monkeypatch.setattr(aivis, "list_voices", lambda timeout=3.0: None)
+    engine = client.get("/api/settings").json()["tts_engines"]["aivis"]
+    assert engine["available"] is False and engine["voices"] == []
