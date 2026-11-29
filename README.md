@@ -1,18 +1,72 @@
-# Yuna — Revs Personal AI Assistant
+# Yuna
 
-Asisten AI pribadi dengan mode **Chat** dan **Coding**, memakai model cloud
-(Anthropic, OpenAI, DeepSeek, OpenRouter, Groq, Gemini, Mistral) atau model
-lokal (Ollama / LM Studio), plus web search, baca file, RAG kode project, dan TTS.
+**A personal AI assistant that lives on your PC, knows your code, and talks back.**
+
+Yuna is a self-hosted assistant with a personality. Ask her about anything in **Chat** mode, point
+her at a project folder in **Coding** mode, attach a file, or let her read the answer out loud.
+She can even walk around your desktop as a 3D character.
+
+She runs on the AI model you choose, from Claude and GPT to DeepSeek or a local model through
+Ollama, and everything she remembers stays on your own machine.
+
+---
+
+## Why Yuna
+
+**Bring your own model.** Anthropic, OpenAI, DeepSeek, OpenRouter, Groq, Gemini and Mistral all
+work out of the box, and so do local models through Ollama or LM Studio. Switch any time from
+the settings panel.
+
+**Your data stays home.** Chat history, attached files and API keys are stored on your PC, never
+in someone else's cloud. The backend only answers the Yuna app itself, not other websites you
+visit.
+
+**Made for real work.** In Coding mode each session is tied to a project folder. Yuna indexes the
+code and pulls the most relevant parts into every answer, so you can ask "where is the user
+saved?" and get the actual file and line.
+
+**Easy on your tokens.** Prompts are cached, long conversations are summarized automatically,
+and a small ring above the message box shows exactly how much of the model's context is in use.
+
+**More than text.** Yuna reads answers aloud in Indonesian, or in Japanese with the Indonesian
+text kept on screen like anime subtitles. On the desktop she becomes a 3D companion who walks
+along your taskbar and chats in a speech bubble.
+
+## Features at a glance
+
+| | |
+| --- | --- |
+| **Chat and Coding modes** | One model for both, each mode with its own session history |
+| **Web search** | Recent news, prices and weather, with sources |
+| **File reading** | Text, code, CSV, PDF, Excel and images, attached right to your message |
+| **Project awareness** | Per-session project folders, picked from recent projects or a folder browser |
+| **Smart history** | Sessions grouped by date, auto-generated titles, rename and delete |
+| **Auto compact** | Older messages are summarized so long chats stay fast and cheap |
+| **Voice** | Edge TTS in Indonesian, or AivisSpeech in Japanese, both free |
+| **PC actions** | "buka notepad" opens Notepad; apps come from a fixed allow-list |
+| **Desktop companion** | A 3D Yuna that walks, waves, follows your cursor and talks with lip sync |
+
+> The interface and Yuna's personality are in Indonesian. Menu names in this guide are shown in
+> Indonesian with their meaning.
+
+## How it is built
 
 ```
-.
-├── backend/    FastAPI (Python) — jalan lokal di PC
-└── frontend/   Vue 3 + Vite + Tailwind — lokal atau Vercel
+yuna/
+├── backend/    Python, FastAPI   The brain: models, memory, files, projects, voice
+├── frontend/   Vue 3, Vite       The web app you chat in, run locally or on Vercel
+└── desktop/    Tauri, three.js   The optional 3D desktop companion
 ```
 
-## Menjalankan lokal
+The backend runs on your PC at `http://127.0.0.1:8000`, because it needs to reach your files,
+projects and apps. The web app and the desktop companion both talk to it.
 
-**Backend** (Python 3.10+):
+## Getting started
+
+You will need **Python 3.10 or newer** and **Node.js 20.19+ or 22.12+**. The commands are for
+Windows PowerShell.
+
+### 1. Start the backend
 
 ```powershell
 cd backend
@@ -22,9 +76,11 @@ pip install -r requirements.txt
 python -m uvicorn app.main:app --host 127.0.0.1 --port 8000
 ```
 
-Atau cukup jalankan `backend\start_yuna.bat`.
+After the first setup, `backend\start_yuna.bat` starts it in one step.
 
-**Frontend** (Node 20.19+ / 22.12+):
+### 2. Start the web app
+
+In a second terminal:
 
 ```powershell
 cd frontend
@@ -32,34 +88,84 @@ npm install
 npm run dev
 ```
 
-Buka http://localhost:5173, klik ⚙️, isi API key provider yang mau dipakai.
+### 3. Choose a model
 
-## Fitur & cara pakai
+Open http://localhost:5173 and click the settings button (**Pengaturan**) in the top right.
+Pick a provider and a model, paste the API key and save. That's it: say hi to Yuna.
 
-| Fitur | Cara pakai |
+Local models through Ollama or LM Studio don't need a key. Saved keys stay on your PC and are
+only ever shown masked.
+
+## Everyday use
+
+| You want to | Here's how |
 | --- | --- |
-| Ganti model / provider | ⚙️ → Mode Chat / Mode Coding |
-| Provider OpenAI-compatible lain | ⚙️ → chip provider → isi Base URL (atau pakai **Custom**) |
-| Baca file | 📎 upload, lalu "jelaskan isi file ini" atau sebut nama filenya |
-| Web search | Tanya hal terkini: "berita terbaru…", "harga…", "cuaca hari ini…" |
-| RAG kode project | Mode Coding → chip project di atas kolom pesan → pilih project terakhir atau **Browse folder…** (dialog Windows, folder yang dipilih langsung dipakai). Tiap sesi punya project sendiri; sesi baru memakai project terakhir dan project terkunci setelah pesan pertama |
-| Buka aplikasi / folder | "buka notepad", "buka D:\Kuliah" (aplikasi hanya dari whitelist) |
-| Suara | 🔊 di bubble Yuna. Engine & suara di ⚙️ → Suara (TTS) |
-| Suara Jepang | Install & buka [AivisSpeech](https://aivis-project.com/) (gratis, lokal), lalu ⚙️ → Suara → AivisSpeech. Jawaban diterjemahkan ke bahasa Jepang oleh model chat untuk dibacakan; teks tetap bahasa Indonesia. Kalau AivisSpeech tidak berjalan, otomatis pakai Edge TTS |
+| Switch models | Settings, **Model** section. The same model is used in Chat and Coding. |
+| Use another OpenAI-compatible service | Settings, pick the provider and set its **Base URL**, or choose **Custom**. |
+| Replace an API key | Settings, press **Hapus** (delete) next to the saved key, then paste the new one. |
+| Ask about a document | Attach it with the paperclip button and ask your question. |
+| Get up-to-date information | Just ask, for example "berita teknologi hari ini?" (today's tech news). |
+| Work on a code project | Switch to **Coding**, click the project chip above the message box, then choose a recent project or **Browse folder...**. New sessions start with your last project, and a session's project locks after your first message. |
+| Open an app or a folder | "buka notepad" or "buka D:\Kuliah" (*buka* means open). |
+| Listen to an answer | Press **Dengarkan** (listen) under any reply. |
+| Hear Yuna speak Japanese | Install and open [AivisSpeech](https://aivis-project.com/), a free local voice engine. Then go to Settings, **Suara** (voice), choose AivisSpeech and a voice. If AivisSpeech is closed, Yuna falls back to Edge TTS. |
+| Check context usage | Hover the small ring above the message box. |
+| Go back to an old conversation | Open the sidebar. Rename or delete sessions from there too. |
 
-## Deploy frontend ke Vercel
+## Meet Yuna on your desktop
 
-1. Import repo ini di Vercel, **Root Directory**: `frontend` (framework: Vite).
-2. Environment variable (opsional): `VITE_API_BASE=http://127.0.0.1:8000`.
-3. Di PC, izinkan domain Vercel di backend: buat `backend/.env` berisi
-   `YUNA_ALLOWED_ORIGINS=https://<nama-app>.vercel.app`.
+The desktop companion is a transparent window that only catches clicks on Yuna herself, so it
+never gets in the way. Click her to chat, drag her anywhere and watch her fall back to the
+taskbar, or hover over her to get a wave. Setup and build steps are in
+[desktop/README.md](desktop/README.md).
 
-Backend **tidak** di-deploy ke Vercel (butuh akses ke file/aplikasi di PC). Frontend
-di Vercel memanggil backend di `127.0.0.1`, jadi hanya berfungsi di PC yang
-menjalankan backend.
+## Configuration
 
-## Data yang tidak di-commit
+The defaults work for most setups. To change something, copy `backend/.env.example` to
+`backend/.env` and edit it.
 
-Semua data runtime ada di `backend/data/` (riwayat chat, upload, `settings.json`
-berisi API key, index RAG, audio TTS) dan sample suara di `backend/assets/voices/`.
-Keduanya di-ignore git.
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `YUNA_ALLOWED_ORIGINS` | Extra addresses allowed to call the backend, comma-separated (for example your Vercel URL) | none |
+| `YUNA_DATA_DIR` | Where history, uploads, settings and indexes are stored | `backend/data` |
+| `YUNA_MAX_UPLOAD_MB` | Largest file you can attach | `20` |
+| `YUNA_AIVIS_URL` | Address of the AivisSpeech engine | `http://127.0.0.1:10101` |
+| `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, ... | Provide keys through the environment instead of the settings panel | none |
+
+If your backend runs somewhere other than `http://127.0.0.1:8000`, set `VITE_API_BASE` for the
+web app (see `frontend/.env.example`).
+
+## Hosting the web app on Vercel
+
+The web app can live on Vercel while the backend stays on your PC. The hosted page then works on
+the computer that runs the backend.
+
+1. Import this repository in Vercel and set **Root Directory** to `frontend` (framework: Vite).
+2. Optionally set `VITE_API_BASE=http://127.0.0.1:8000`.
+3. Allow the Vercel address on your PC by adding it to `backend/.env`:
+   `YUNA_ALLOWED_ORIGINS=https://<your-app>.vercel.app`
+
+## Development
+
+```powershell
+# Backend tests
+cd backend
+pip install -r requirements-dev.txt
+python -m pytest
+
+# Web app: lint, tests and a production build
+cd frontend
+npm run lint
+npm test
+npm run build
+```
+
+Every push to `main` and every pull request runs the backend tests on Python 3.10 and 3.12,
+plus the web app's lint, tests and build, on GitHub Actions.
+
+## Privacy
+
+Everything Yuna keeps is stored in `backend/data/` on your PC: chat history, attached files,
+`settings.json` with your API keys, project indexes and cached speech. Voice samples live in
+`backend/assets/voices/`. Both folders are ignored by git, so they are never committed or
+pushed.
