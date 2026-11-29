@@ -1,7 +1,8 @@
 <script setup>
-import { Check, Copy, LoaderCircle, RotateCw, Square, Volume2 } from "lucide-vue-next";
+import { Check, Copy, FileText, LoaderCircle, RotateCw, Square, Volume2 } from "lucide-vue-next";
 import { motion } from "motion-v";
 import { computed, ref } from "vue";
+import { filePreviewUrl } from "@/api/client";
 import { renderMarkdown } from "@/utils/markdown";
 
 const props = defineProps({
@@ -13,7 +14,12 @@ const emit = defineEmits(["speak", "retry"]);
 
 const isUser = computed(() => props.message.role === "user");
 const html = computed(() => (isUser.value ? "" : renderMarkdown(props.message.text)));
-const isUpload = computed(() => isUser.value && props.message.text.startsWith("📎 "));
+
+// Lampiran: gambar tampil sebagai thumbnail, file lain sebagai kartu nama file
+const attachment = computed(() => props.message.attachment || null);
+const extension = computed(() => attachment.value?.split(".").pop().toUpperCase() ?? "");
+const isImage = computed(() => /\.(png|jpe?g|webp|gif)$/i.test(attachment.value ?? ""));
+const previewFailed = ref(false);
 
 const copied = ref(false);
 async function copy() {
@@ -38,12 +44,34 @@ const enter = computed(() =>
     :aria-label="isUser ? 'Pesan kamu' : 'Jawaban Yuna'"
   >
     <!-- Pesan Revs -->
-    <div
-      v-if="isUser"
-      class="clay-sm max-w-[85%] rounded-[24px] rounded-br-lg bg-accent-soft px-5 py-3 text-[15px] leading-relaxed whitespace-pre-wrap"
-      :class="isUpload ? 'text-muted' : 'text-ink'"
-    >
-      {{ isUpload ? message.text.slice(2).trim() : message.text }}
+    <div v-if="isUser" class="flex max-w-[85%] flex-col items-end gap-2">
+      <figure v-if="attachment && isImage && !previewFailed" class="clay-sm overflow-hidden rounded-[22px] p-1.5">
+        <img
+          :src="filePreviewUrl(attachment)"
+          :alt="attachment"
+          class="block max-h-64 max-w-full rounded-[16px] object-contain sm:max-w-sm"
+          loading="lazy"
+          @error="previewFailed = true"
+        />
+      </figure>
+      <div
+        v-else-if="attachment"
+        class="clay-sm flex max-w-full items-center gap-3 rounded-[20px] bg-surface py-2.5 pr-4 pl-2.5"
+        :title="attachment"
+      >
+        <span class="clay-press grid h-10 w-10 shrink-0 place-items-center rounded-[14px] text-accent">
+          <FileText :size="18" :stroke-width="1.75" />
+        </span>
+        <span class="min-w-0">
+          <span class="block truncate text-[14px] text-ink">{{ attachment }}</span>
+          <span class="block text-[12px] text-muted">{{ extension }}</span>
+        </span>
+      </div>
+      <div
+        class="clay-sm rounded-[24px] rounded-br-lg bg-accent-soft px-5 py-3 text-[15px] leading-relaxed whitespace-pre-wrap text-ink"
+      >
+        {{ message.text }}
+      </div>
     </div>
 
     <!-- Jawaban Yuna -->

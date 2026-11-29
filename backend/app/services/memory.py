@@ -58,13 +58,18 @@ def _migrate(conn: sqlite3.Connection) -> None:
         # Token konteks terakhir yang dilaporkan provider (NULL = belum ada / perlu dihitung ulang)
         conn.execute("ALTER TABLE sessions ADD COLUMN context_used INTEGER")
         conn.commit()
+    message_columns = {row[1] for row in conn.execute("PRAGMA table_info(session_messages)")}
+    if "attachment" not in message_columns:
+        # Nama file yang dilampirkan ke pesan user (NULL = tanpa lampiran)
+        conn.execute("ALTER TABLE session_messages ADD COLUMN attachment TEXT")
+        conn.commit()
 
 
-def add_message(session_id: str, role: str, content: str) -> None:
+def add_message(session_id: str, role: str, content: str, attachment: str | None = None) -> None:
     with closing(_connect()) as conn, conn:
         conn.execute(
-            "INSERT INTO session_messages (session_id, role, content, timestamp) VALUES (?, ?, ?, ?)",
-            (session_id, role, content, datetime.now().isoformat()),
+            "INSERT INTO session_messages (session_id, role, content, timestamp, attachment) VALUES (?, ?, ?, ?, ?)",
+            (session_id, role, content, datetime.now().isoformat(), attachment),
         )
 
 
@@ -86,11 +91,11 @@ def list_messages(session_id: str, limit: int = 200) -> list[dict[str, str]]:
     Hanya pesan user/assistant: data versi lama bisa berisi role lain (mis. tool_pending)."""
     with closing(_connect()) as conn:
         rows = conn.execute(
-            "SELECT role, content, timestamp FROM session_messages "
+            "SELECT role, content, timestamp, attachment FROM session_messages "
             f"WHERE session_id = ? AND role IN {_CHAT_ROLES} ORDER BY id DESC LIMIT ?",
             (session_id, limit),
         ).fetchall()
-    return [{"role": r, "content": c, "timestamp": t} for r, c, t in reversed(rows)]
+    return [{"role": r, "content": c, "timestamp": t, "attachment": a} for r, c, t, a in reversed(rows)]
 
 
 # ------------------------------------------------------------------ ringkasan

@@ -16,7 +16,7 @@ SessionId = Annotated[str, Query(max_length=100, pattern=SESSION_ID)]
 def stream(req: ChatRequest) -> StreamingResponse:
     """Jawaban Yuna sebagai Server-Sent Events (data: … / event: end)."""
     return StreamingResponse(
-        chat_stream(req.message, req.mode, req.session_id),
+        chat_stream(req.message, req.mode, req.session_id, attachment=req.attachment),
         media_type="text/event-stream",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )

@@ -12,12 +12,14 @@ class ChatRequest(BaseModel):
     message: str = Field(..., min_length=1, max_length=8000)
     mode: Literal["chat", "coding"] = "chat"
     session_id: str = Field("default", max_length=100, pattern=SESSION_ID)
+    attachment: str | None = Field(None, max_length=200)  # nama file hasil upload untuk pesan ini
 
 
 class HistoryMessage(BaseModel):
     role: Literal["user", "assistant"]
     content: str
     timestamp: str
+    attachment: str | None = None
 
 
 class HistoryResponse(BaseModel):

@@ -42,13 +42,13 @@ export const mediaUrl = (path) => `${API_BASE}${path}`;
  * Kirim pesan dan baca jawaban sebagai Server-Sent Events.
  * (EventSource hanya bisa GET, jadi parsing dilakukan manual dari fetch POST.)
  */
-export async function streamChat({ message, mode, sessionId }, onChunk, signal, onUsage) {
+export async function streamChat({ message, mode, sessionId, attachment = null }, onChunk, signal, onUsage) {
   let res;
   try {
     res = await fetch(`${API_BASE}/api/chat/stream`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message, mode, session_id: sessionId }),
+      body: JSON.stringify({ message, mode, session_id: sessionId, attachment }),
       signal,
     });
   } catch (err) {
@@ -129,6 +129,9 @@ export function uploadFile(file) {
   form.append("file", file);
   return request("/api/files", { method: "POST", body: form });
 }
+
+/** URL thumbnail untuk gambar yang sudah diupload. */
+export const filePreviewUrl = (filename) => mediaUrl(`/api/files/${encodeURIComponent(filename)}/preview`);
 
 // ------------------------------------------------------------------ settings
 export const getSettings = () => request("/api/settings");

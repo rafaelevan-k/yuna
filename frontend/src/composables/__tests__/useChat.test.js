@@ -59,8 +59,29 @@ describe("useChat", () => {
 
     await send("", new File(["x"], "catatan.txt"));
 
-    expect(messages.value[0].text).toBe("📎 Uploaded: catatan.txt");
-    expect(streamChat.mock.calls[0][0].message).toBe("Jelaskan isi file catatan.txt");
+    // Satu gelembung: pesan user dengan file terlampir
+    expect(messages.value.map((m) => m.role)).toEqual(["user", "yuna"]);
+    expect(messages.value[0]).toMatchObject({ text: "Jelaskan isi file ini", attachment: "catatan.txt" });
+    expect(streamChat.mock.calls[0][0]).toMatchObject({ message: "Jelaskan isi file ini", attachment: "catatan.txt" });
+  });
+
+  it("keeps the typed text and the attachment together", async () => {
+    uploadFile.mockResolvedValue({ filename: "foto.png" });
+    streamChat.mockResolvedValue();
+    const { messages, send } = useChat(ref("chat"));
+
+    await send("ini foto apa?", new File(["x"], "foto.png"));
+
+    expect(messages.value[0]).toMatchObject({ text: "ini foto apa?", attachment: "foto.png" });
+  });
+
+  it("restores attachments from history", async () => {
+    getHistory.mockResolvedValue({
+      messages: [{ role: "user", content: "cek ya", timestamp: "2026-11-28T10:00:00", attachment: "data.csv" }],
+    });
+    const { messages, loadHistory } = useChat(ref("chat"));
+    await loadHistory();
+    expect(messages.value[0].attachment).toBe("data.csv");
   });
 
   it("restores history and starts a fresh session on newChat", async () => {

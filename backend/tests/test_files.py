@@ -43,3 +43,13 @@ def test_image_loaded_as_attachment(uploads):
     note, images = files.load_for_prompt("pic.png")
     assert "pic.png" in note
     assert images[0]["media_type"] == "image/png"
+
+
+def test_image_preview_serves_only_uploaded_images(client, uploads):
+    uploads("foto.png", b"PNG-fake")
+    uploads("catatan.txt", b"teks")
+    r = client.get("/api/files/foto.png/preview")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png" and r.content == b"PNG-fake"
+    assert client.get("/api/files/catatan.txt/preview").status_code == 404  # bukan gambar
+    assert client.get("/api/files/foto/preview").status_code == 404  # tidak ada pencarian mirip
+    assert client.get("/api/files/..%2Fsettings.json/preview").status_code == 404

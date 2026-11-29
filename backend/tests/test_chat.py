@@ -82,6 +82,30 @@ def test_requested_file_is_attached_only_when_asked(fake_llm, uploads):
     assert "rahasia isi catatan" in fake_llm[-1]["messages"][-1]["content"]
 
 
+def test_attachment_reaches_model_and_is_saved_with_message(client, fake_llm, uploads):
+    uploads("catatan.txt", b"rahasia isi catatan")
+    # Pertanyaan tidak menyebut file sama sekali, tapi file dilampirkan → tetap dibaca
+    r = client.post("/api/chat/stream", json={"message": "pendapatmu?", "session_id": "s1",
+                                              "attachment": "catatan.txt"})
+    assert "Halo " in r.text
+    assert "rahasia isi catatan" in fake_llm[-1]["messages"][-1]["content"]
+
+    msgs = client.get("/api/chat/history", params={"session_id": "s1"}).json()["messages"]
+    assert [(m["role"], m["attachment"]) for m in msgs] == [("user", "catatan.txt"), ("assistant", None)]
+
+
+def test_attachment_skips_shortcut_intents(fake_llm, uploads):
+    uploads("a.pdf")
+    "".join(orchestrator.chat_stream("file apa saja yang sudah diupload?", "chat", "s1", attachment="a.pdf"))
+    assert fake_llm  # dijawab model, bukan daftar file
+
+
+def test_missing_attachment_is_an_error(fake_llm):
+    out = "".join(orchestrator.chat_stream("cek", "chat", "s1", attachment="hilang.txt"))
+    assert "event: error" in out and not fake_llm
+    assert memory.get_history("s1") == []
+
+
 def test_provider_error_is_shown_but_not_stored(monkeypatch):
     def failing(*a, **k):
         raise ProviderError("API key Anthropic belum diisi.")

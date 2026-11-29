@@ -50,6 +50,7 @@ export function useChat(mode, { onReplyDone } = {}) {
         role: m.role === "assistant" ? "yuna" : "user",
         text: m.content,
         time: formatTime(m.timestamp),
+        ...(m.attachment && { attachment: m.attachment }),
         restored: true, // tidak perlu animasi masuk
       }));
       refreshContext();
@@ -58,14 +59,15 @@ export function useChat(mode, { onReplyDone } = {}) {
     }
   }
 
-  async function ask(text) {
-    push("user", text);
-    const reply = push("yuna", "", { streaming: true, prompt: text });
+  /** attachment: nama file hasil upload yang dibahas di pesan ini (tampil di gelembung pesan). */
+  async function ask(text, attachment = null) {
+    push("user", text, attachment ? { attachment } : {});
+    const reply = push("yuna", "", { streaming: true, prompt: text, attachment });
     controller.value = new AbortController();
 
     try {
       await streamChat(
-        { message: text, mode: mode.value, sessionId: sessionId.value },
+        { message: text, mode: mode.value, sessionId: sessionId.value, attachment },
         (chunk) => (reply.text += chunk),
         controller.value.signal,
         (usage) => (contextUsage.value = usage),
@@ -84,17 +86,17 @@ export function useChat(mode, { onReplyDone } = {}) {
   async function send(text, file = null) {
     if (isStreaming.value || (!text.trim() && !file)) return;
 
+    let attachment = null;
     if (file) {
       try {
-        const { filename } = await uploadFile(file);
-        push("user", `📎 Uploaded: ${filename}`);
-        if (!text.trim()) text = `Jelaskan isi file ${filename}`;
+        ({ filename: attachment } = await uploadFile(file));
       } catch (err) {
         push("yuna", `⚠️ Upload gagal: ${err.message}`);
         return;
       }
+      if (!text.trim()) text = "Jelaskan isi file ini";
     }
-    await ask(text);
+    await ask(text, attachment);
   }
 
   /** Kirim ulang pertanyaan dari jawaban yang gagal / dihentikan. */
@@ -104,7 +106,7 @@ export function useChat(mode, { onReplyDone } = {}) {
     if (isStreaming.value || !failed?.prompt) return;
     // Hapus pasangan pertanyaan + jawaban gagal (backend tidak menyimpannya)
     messages.value.splice(idx - 1, 2);
-    await ask(failed.prompt);
+    await ask(failed.prompt, failed.attachment);
   }
 
   const stop = () => controller.value?.abort();

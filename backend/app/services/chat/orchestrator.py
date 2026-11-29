@@ -19,7 +19,7 @@ from app.services.chat import compaction, titles
 from app.services.chat.budget import Budget, estimate_tokens, fit_history, output_reserve
 from app.services.chat.context import build_system_prompt, build_turn_context, with_turn_context
 from app.services.chat.intents import detect_file_intent
-from app.services.files import list_uploaded_files, load_for_prompt
+from app.services.files import file_exists, list_uploaded_files, load_for_prompt
 from app.services.llm import ProviderError, stream_reply
 from app.services.settings_store import SettingsError, get_model_config, get_provider_config, is_auto_compact
 from app.services.system_actions import handle_open_command
@@ -76,10 +76,13 @@ def _release(session_id: str) -> None:
         _busy_sessions.pop(session_id, None)
 
 
-def _requested_file(session_id: str, message: str) -> tuple[str, list[dict]] | None:
-    """File yang diminta di pesan ini, atau file yang masih dibahas dari pesan sebelumnya."""
-    intent = detect_file_intent(message)
-    if intent and intent.kind == "file":
+def _requested_file(session_id: str, message: str, attachment: str | None = None) -> tuple[str, list[dict]] | None:
+    """File yang dilampirkan / diminta di pesan ini, atau file yang masih dibahas dari pesan sebelumnya."""
+    intent = None if attachment else detect_file_intent(message)
+    if attachment:
+        _active_files[session_id] = {"filename": attachment, "remaining": FILE_FOLLOWUP_TURNS}
+        name = attachment
+    elif intent and intent.kind == "file":
         _active_files[session_id] = {"filename": intent.filename, "remaining": FILE_FOLLOWUP_TURNS}
         name = intent.filename
     elif (active := _active_files.get(session_id)) and active["remaining"] > 0:
@@ -135,27 +138,32 @@ def context_usage(session_id: str, mode: str) -> dict:
     return {"used": used, "limit": context_tokens, "estimated": True}
 
 
-def chat_stream(message: str, mode: str, session_id: str) -> Iterator[str]:
+def chat_stream(message: str, mode: str, session_id: str, attachment: str | None = None) -> Iterator[str]:
     yield ": connected\n\n"
     if not _try_claim(session_id):
         yield sse("Yuna masih menjawab pesan sebelumnya di sesi ini. Tunggu sebentar ya.", event="error")
         yield END_EVENT
         return
     try:
-        yield from _chat(message, mode, session_id)
+        yield from _chat(message, mode, session_id, attachment)
     finally:
         _release(session_id)
 
 
-def _chat(message: str, mode: str, session_id: str) -> Iterator[str]:
-    # 1️⃣ Perintah buka app / path
-    result = handle_open_command(message)
+def _chat(message: str, mode: str, session_id: str, attachment: str | None = None) -> Iterator[str]:
+    if attachment and not file_exists(attachment):
+        yield sse(f"File '{attachment}' tidak ditemukan. Coba upload ulang.", event="error")
+        yield END_EVENT
+        return
+
+    # 1️⃣ Perintah buka app / path (pesan dengan lampiran selalu membahas file-nya)
+    result = None if attachment else handle_open_command(message)
     if result is not None:
         yield from _direct_reply(session_id, mode, message, result)
         return
 
     # 2️⃣ Daftar file
-    intent = detect_file_intent(message)
+    intent = None if attachment else detect_file_intent(message)
     if intent and intent.kind == "list":
         files = list_uploaded_files()
         reply = ("File yang sudah diupload:\n" + "\n".join(f"- {f}" for f in files)) if files \
@@ -171,7 +179,7 @@ def _chat(message: str, mode: str, session_id: str) -> Iterator[str]:
     except SettingsError:
         kind, context_tokens = "openai_compatible", 32_000  # stream_reply akan melaporkan errornya
 
-    file_context, images = _requested_file(session_id, message) or ("", [])
+    file_context, images = _requested_file(session_id, message, attachment) or ("", [])
     auto_compact = is_auto_compact()
     summary, summarized_upto = memory.get_summary(session_id) if auto_compact else ("", 0)
     system = build_system_prompt(mode, summary)
@@ -208,7 +216,7 @@ def _chat(message: str, mode: str, session_id: str) -> Iterator[str]:
     if full_reply:
         # Yang disimpan pesan mentah (tanpa <konteks>), supaya awalan prompt
         # giliran berikutnya identik dan bisa dibaca dari cache.
-        memory.add_message(session_id, "user", message)
+        memory.add_message(session_id, "user", message, attachment=attachment)
         memory.add_message(session_id, "assistant", full_reply)
         memory.touch_session(session_id, mode, message)
         yield sse(json.dumps(_context_after_reply(session_id, usage, system, messages, full_reply, context_tokens)),

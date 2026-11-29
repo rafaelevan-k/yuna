@@ -78,6 +78,19 @@ async def save_upload(upload) -> str:
     return path.name
 
 
+def uploaded_path(filename: str) -> Path | None:
+    """Path file upload dengan nama persis itu (tanpa pencarian mirip), atau None."""
+    name = os.path.basename((filename or "").replace("\\", "/"))
+    if not name or name != filename:
+        return None
+    path = uploads_dir() / name
+    return path if path.is_file() and path.resolve().parent == uploads_dir().resolve() else None
+
+
+def file_exists(filename: str) -> bool:
+    return uploaded_path(filename) is not None
+
+
 def list_uploaded_files() -> list[str]:
     """Nama file, urut dari yang paling lama ke paling baru."""
     files = [p for p in uploads_dir().iterdir() if p.is_file()]
