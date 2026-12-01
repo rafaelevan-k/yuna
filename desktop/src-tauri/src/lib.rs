@@ -30,6 +30,29 @@ fn refit(window: WebviewWindow) -> Result<(), String> {
     fit_to_work_area(&window).map_err(|e| e.to_string())
 }
 
+/// Sembunyikan jendela Yuna dari screenshot (selama menunggu jawaban), supaya
+/// "lihat layarku" melihat layarmu, bukan Yuna dan gelembung chatnya.
+#[tauri::command]
+fn set_capture_hidden(window: WebviewWindow, hidden: bool) -> Result<(), String> {
+    #[cfg(windows)]
+    {
+        #[link(name = "user32")]
+        extern "system" {
+            fn SetWindowDisplayAffinity(hwnd: *mut std::ffi::c_void, affinity: u32) -> i32;
+        }
+        const WDA_NONE: u32 = 0;
+        const WDA_EXCLUDEFROMCAPTURE: u32 = 0x11;
+        let hwnd = window.hwnd().map_err(|e| e.to_string())?;
+        let affinity = if hidden { WDA_EXCLUDEFROMCAPTURE } else { WDA_NONE };
+        if unsafe { SetWindowDisplayAffinity(hwnd.0 as _, affinity) } == 0 {
+            return Err("SetWindowDisplayAffinity gagal".into());
+        }
+    }
+    #[cfg(not(windows))]
+    let _ = (window, hidden);
+    Ok(())
+}
+
 /// Tampilkan / sembunyikan Yuna dan samakan teks menu tray-nya.
 fn set_visible(app: &AppHandle, visible: bool) {
     if let Some(w) = app.get_webview_window("main") {
@@ -41,6 +64,7 @@ fn set_visible(app: &AppHandle, visible: bool) {
 }
 
 /// Shortcut global: Yuna muncul (kalau disembunyikan), datang ke kursor, dan chat langsung terbuka.
+/// Kalau tombolnya ditahan, frontend mulai mendengarkan sampai dilepas ("summon-release").
 fn summon(app: &AppHandle) {
     set_visible(app, true);
     if let Some(w) = app.get_webview_window("main") {
@@ -59,14 +83,20 @@ pub fn run() {
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, shortcut, event| {
-                    if shortcut == &summon_key && event.state() == ShortcutState::Pressed {
-                        summon(app);
+                    if shortcut != &summon_key {
+                        return;
+                    }
+                    match event.state() {
+                        ShortcutState::Pressed => summon(app),
+                        ShortcutState::Released => {
+                            let _ = app.emit("summon-release", ());
+                        }
                     }
                 })
                 .build(),
         )
         .manage(backend::Backend::default())
-        .invoke_handler(tauri::generate_handler![refit, backend::backend_status])
+        .invoke_handler(tauri::generate_handler![refit, set_capture_hidden, backend::backend_status])
         .setup(move |app| {
             backend::start(app.handle());
 

@@ -51,6 +51,12 @@ fails to start, Yuna tells you in her speech bubble.
 
 - **Ctrl+Shift+Space** from any app calls her: she hurries over to your cursor and the chat
   opens, ready to type.
+- **Hold Ctrl+Shift+Space and talk**, then let go: she writes down what you said and answers. The
+  microphone button in the bubble does the same with a click to start and a click to stop.
+  Speech is recognized on your PC by Whisper; the first use downloads the model (about 460 MB).
+- **"Yuna, lihat layarku"** (look at my screen), or the screen button in the bubble, sends her a
+  screenshot of your main screen along with your question. She hides herself from the
+  screenshot, and she only takes one when you ask.
 - **Click** Yuna to chat. Press Esc or the × to close the bubble.
 - **Drag** her anywhere; let go and she falls back to the taskbar.
 - **Hover** over her and she waves (at most every 25 seconds).

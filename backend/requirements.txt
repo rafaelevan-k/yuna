@@ -16,3 +16,5 @@ pandas>=2.3
 openpyxl>=3.1
 edge-tts>=7.3
 httpx>=0.28  # AivisSpeech Engine (TTS Jepang lokal)
+faster-whisper>=1.1  # speech-to-text lokal (bicara ke Yuna)
+Pillow>=10  # screenshot layar ("lihat layarku")

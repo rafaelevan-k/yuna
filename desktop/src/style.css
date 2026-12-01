@@ -231,6 +231,28 @@ input::placeholder {
   background: var(--tosca);
   box-shadow: inset 2px 2px 4px rgba(255, 255, 255, 0.25);
 }
+form .icon {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+#bubble[data-listening="on"] .mic {
+  color: #fff;
+  background: var(--danger);
+  animation: listening 1.2s ease-in-out infinite;
+}
+#bubble[data-listening="busy"] .mic {
+  color: var(--tosca);
+}
+@keyframes listening {
+  50% {
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--danger) 25%, transparent);
+  }
+}
+input:disabled {
+  cursor: default;
+}
+
 .send:focus-visible,
 .icon:focus-visible {
   outline: 2px solid var(--tosca);
@@ -249,7 +271,8 @@ body[data-error]::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  #bubble {
+  #bubble,
+  #bubble[data-listening="on"] .mic {
     animation: none;
   }
 }

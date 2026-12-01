@@ -42,7 +42,8 @@ export const mediaUrl = (path) => `${API_BASE}${path}`;
  * Kirim pesan dan baca jawaban sebagai Server-Sent Events.
  * (EventSource hanya bisa GET, jadi parsing dilakukan manual dari fetch POST.)
  */
-export async function streamChat({ message, mode, sessionId, attachment = null }, onChunk, signal, onUsage) {
+/** onAttachment: dipanggil kalau backend melampirkan file sendiri (mis. screenshot "lihat layarku"). */
+export async function streamChat({ message, mode, sessionId, attachment = null }, onChunk, signal, onUsage, onAttachment) {
   let res;
   try {
     res = await fetch(`${API_BASE}/api/chat/stream`, {
@@ -74,6 +75,11 @@ export async function streamChat({ message, mode, sessionId, attachment = null }
         onUsage?.(JSON.parse(data));
         continue;
       }
+      if (event === "attachment") {
+        onAttachment?.(JSON.parse(data).attachment);
+        continue;
+      }
+      if (event !== "message") continue; // event baru yang belum dikenal: jangan jadi teks jawaban
       onChunk(data);
     }
   }

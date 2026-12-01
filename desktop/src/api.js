@@ -97,3 +97,22 @@ export async function speechUrl(text) {
   if (!res.ok) throw await errorFrom(res);
   return `${API_BASE}${(await res.json()).audio_url}`;
 }
+
+/** Rekaman suara → teks (Whisper lokal di backend). */
+export async function transcribe(blob) {
+  const form = new FormData();
+  form.append("audio", blob, blob.type.includes("ogg") ? "rekaman.ogg" : "rekaman.webm");
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/stt`, { method: "POST", body: form });
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()).text;
+}
+
+/** Siapkan model speech-to-text di latar belakang (rekaman pertama jadi cepat). */
+export function warmUpSpeech() {
+  return fetch(`${API_BASE}/api/stt/warmup`, { method: "POST" }).catch(() => {});
+}

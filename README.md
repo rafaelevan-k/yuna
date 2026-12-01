@@ -43,6 +43,8 @@ along your taskbar and chats in a speech bubble.
 | **Smart history** | Sessions grouped by date, auto-generated titles, rename and delete |
 | **Auto compact** | Older messages are summarized so long chats stay fast and cheap |
 | **Voice** | Edge TTS in Indonesian, or AivisSpeech in Japanese, both free |
+| **Talk to her** | Hold a key and speak; Whisper turns it into text on your own PC |
+| **Screen help** | "lihat layarku" (look at my screen) sends her a screenshot with your question |
 | **PC actions** | "buka notepad" opens Notepad; apps come from a fixed allow-list |
 | **Desktop companion** | A 3D Yuna that walks, waves, follows your cursor and talks with lip sync |
 
@@ -109,6 +111,7 @@ only ever shown masked.
 | Open an app or a folder | "buka notepad" or "buka D:\Kuliah" (*buka* means open). |
 | Listen to an answer | Press **Dengarkan** (listen) under any reply. |
 | Hear Yuna speak Japanese | Install and open [AivisSpeech](https://aivis-project.com/), a free local voice engine. Then go to Settings, **Suara** (voice), choose AivisSpeech and a voice. If AivisSpeech is closed, Yuna falls back to Edge TTS. |
+| Show Yuna your screen | Ask "lihat layarku, ini error apa?" (look at my screen, what is this error?). She gets a screenshot of your main screen, only when you ask. Needs a model that can read images. |
 | Check context usage | Hover the small ring above the message box. |
 | Go back to an old conversation | Open the sidebar. Rename or delete sessions from there too. |
 
@@ -132,6 +135,8 @@ The defaults work for most setups. To change something, copy `backend/.env.examp
 | `YUNA_DATA_DIR` | Where history, uploads, settings and indexes are stored | `backend/data` |
 | `YUNA_MAX_UPLOAD_MB` | Largest file you can attach | `20` |
 | `YUNA_AIVIS_URL` | Address of the AivisSpeech engine | `http://127.0.0.1:10101` |
+| `YUNA_STT_MODEL` | Whisper model for speech-to-text: `tiny`, `base`, `small`, `medium` or `large-v3` | `small` |
+| `YUNA_STT_LANGUAGE` | Language you speak, or empty to detect it | `id` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, ... | Provide keys through the environment instead of the settings panel | none |
 
 If your backend runs somewhere other than `http://127.0.0.1:8000`, set `VITE_API_BASE` for the

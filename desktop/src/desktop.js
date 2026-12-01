@@ -13,7 +13,7 @@ export async function createDesktop() {
       cursor.x = e.clientX;
       cursor.y = e.clientY;
     });
-    return { cursor, isTauri, setInteractive() {}, focus() {}, on() {}, backendStatus: async () => "ready" };
+    return { cursor, isTauri, setInteractive() {}, focus() {}, on() {}, backendStatus: async () => "ready", hideFromCapture() {} };
   }
 
   const { getCurrentWindow, cursorPosition } = await import("@tauri-apps/api/window");
@@ -68,6 +68,10 @@ export async function createDesktop() {
     /** "starting" | "ready" | pesan error saat menyalakan backend. */
     backendStatus() {
       return invoke("backend_status");
+    },
+    /** true = Yuna tidak ikut terekam screenshot (selama menunggu jawaban). */
+    hideFromCapture(hidden) {
+      return invoke("set_capture_hidden", { hidden }).catch((err) => console.warn("capture:", err));
     },
   };
 }

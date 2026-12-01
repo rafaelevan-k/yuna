@@ -61,7 +61,7 @@ export function useChat(mode, { onReplyDone } = {}) {
 
   /** attachment: nama file hasil upload yang dibahas di pesan ini (tampil di gelembung pesan). */
   async function ask(text, attachment = null) {
-    push("user", text, attachment ? { attachment } : {});
+    const asked = push("user", text, attachment ? { attachment } : {});
     const reply = push("yuna", "", { streaming: true, prompt: text, attachment });
     controller.value = new AbortController();
 
@@ -71,6 +71,7 @@ export function useChat(mode, { onReplyDone } = {}) {
         (chunk) => (reply.text += chunk),
         controller.value.signal,
         (usage) => (contextUsage.value = usage),
+        (name) => (asked.attachment = name), // screenshot "lihat layarku" tampil di pesan user
       );
       onReplyDone?.(sessionId.value);
     } catch (err) {

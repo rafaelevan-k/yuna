@@ -2,7 +2,7 @@
  * Gelembung chat di atas kepala Yuna. Memakai backend yang sama dengan web app,
  * lalu jawaban dibacakan (TTS) sambil mulut Yuna bergerak.
  */
-import { newSession, speechUrl, streamChat } from "./api.js";
+import { newSession, speechUrl, streamChat, transcribe } from "./api.js";
 import { formatReply, moodOf } from "./text.js";
 
 const ICON = {
@@ -14,9 +14,18 @@ const ICON = {
   close: '<svg viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="m5 12 7-7 7 7"/><path d="M12 19V5"/></svg>',
   stop: '<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>',
+  mic: '<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0"/><path d="M12 18v3"/></svg>',
+  screen:
+    '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8"/><path d="M12 16v4"/></svg>',
 };
 
-export function createChat({ voice, avatar, onOpenChange }) {
+const SCREEN_ASK = "Yuna, lihat layarku.";
+
+/**
+ * recorder: perekam mikrofon (recorder.js). onSending(true/false): dipanggil selama menunggu
+ * jawaban, dipakai untuk menyembunyikan Yuna dari screenshot "lihat layarku".
+ */
+export function createChat({ voice, avatar, recorder, onOpenChange, onSending }) {
   const el = document.getElementById("bubble");
   el.innerHTML = `
     <header>
@@ -31,6 +40,8 @@ export function createChat({ voice, avatar, onOpenChange }) {
     </div>
     <form>
       <input name="q" autocomplete="off" placeholder="Ngobrol sama Yuna…" maxlength="8000" />
+      <button type="button" data-act="screen" class="icon" title="Lihat layarku" aria-label="Lihat layarku">${ICON.screen}</button>
+      <button type="button" data-act="mic" class="icon mic" title="Bicara (atau tahan Ctrl+Shift+Space)" aria-label="Bicara">${ICON.mic}</button>
       <button type="submit" class="send" aria-label="Kirim">${ICON.send}</button>
     </form>`;
   const youEl = el.querySelector(".you");
@@ -40,6 +51,7 @@ export function createChat({ voice, avatar, onOpenChange }) {
   const input = form.elements.q;
   const sendBtn = form.querySelector(".send");
   const voiceBtn = el.querySelector('[data-act="voice"]');
+  const micBtn = el.querySelector('[data-act="mic"]');
 
   let open = false;
   let peekTimer = null;
@@ -108,6 +120,7 @@ export function createChat({ voice, avatar, onOpenChange }) {
     controller = new AbortController();
     sendBtn.innerHTML = ICON.stop;
     sendBtn.setAttribute("aria-label", "Hentikan");
+    await onSending?.(true);
 
     let reply = "";
     try {
@@ -129,10 +142,66 @@ export function createChat({ voice, avatar, onOpenChange }) {
         avatar.setExpression("sad", 4);
       }
     } finally {
+      onSending?.(false);
       controller = null;
       sendBtn.innerHTML = ICON.send;
       sendBtn.setAttribute("aria-label", "Kirim");
     }
+  }
+
+  // ------------------------------------------------------------------ bicara (speech-to-text)
+  let listening = "";
+  function setListening(state) {
+    listening = state; // "" | "on" (merekam) | "busy" (mengenali suara)
+    el.dataset.listening = state;
+    micBtn.title = state === "on" ? "Selesai bicara" : "Bicara (atau tahan Ctrl+Shift+Space)";
+    micBtn.setAttribute("aria-label", state === "on" ? "Selesai bicara" : "Bicara");
+    input.placeholder = state === "on" ? "Aku dengerin…" : state === "busy" ? "Bentar, aku cerna dulu…" : "Ngobrol sama Yuna…";
+    input.disabled = Boolean(state);
+  }
+
+  /** Mulai mendengarkan (tombol mic atau tahan shortcut). */
+  function listen() {
+    if (!recorder || listening || controller) return;
+    if (!open) show();
+    voice.stop();
+    setListening("on");
+    avatar.setExpression("relaxed", 60, 0.6);
+    recorder.start().catch((err) => {
+      setListening("");
+      setReply(formatReply(err.message), { error: true });
+      avatar.setExpression("sad", 4);
+    });
+  }
+
+  /** Selesai bicara: rekaman → teks → dikirim seperti pesan biasa. */
+  async function finishListening() {
+    if (listening !== "on") return;
+    setListening("busy");
+    try {
+      const blob = await recorder.stop();
+      const text = blob ? (await transcribe(blob)).trim() : "";
+      setListening("");
+      if (text) send(text);
+      else {
+        avatar.setExpression("relaxed", 2);
+        setReply(formatReply("Hmm? Aku nggak dengar apa-apa, Revs. Coba lagi ya."));
+      }
+    } catch (err) {
+      setListening("");
+      setReply(formatReply(err.message), { error: true });
+      avatar.setExpression("sad", 4);
+    } finally {
+      requestAnimationFrame(() => input.focus());
+    }
+  }
+
+  function cancelListening() {
+    if (listening !== "on") return false;
+    recorder.cancel();
+    setListening("");
+    avatar.setExpression("neutral", 0.1);
+    return true;
   }
 
   form.addEventListener("submit", (e) => {
@@ -147,6 +216,12 @@ export function createChat({ voice, avatar, onOpenChange }) {
     if (el.dataset.mode === "peek") return show();
     const act = e.target.closest("button")?.dataset.act;
     if (act === "close") hide();
+    if (act === "mic") listening === "on" ? finishListening() : listen();
+    if (act === "screen" && !controller && !listening) {
+      const extra = input.value.trim();
+      input.value = "";
+      send(extra ? `${SCREEN_ASK} ${extra}` : `${SCREEN_ASK} Ada apa di situ?`);
+    }
     if (act === "voice") {
       voiceOn = !voiceOn;
       localStorage.setItem("yuna_desktop_voice", voiceOn ? "on" : "off");
@@ -164,6 +239,7 @@ export function createChat({ voice, avatar, onOpenChange }) {
   });
 
   addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && cancelListening()) return;
     if (e.key === "Escape" && open) hide();
   });
 
@@ -178,6 +254,11 @@ export function createChat({ voice, avatar, onOpenChange }) {
     show,
     hide,
     peek,
+    listen,
+    finishListening,
+    get listening() {
+      return listening;
+    },
     toggle: () => (open ? hide() : show()),
 
     /** Letakkan gelembung di atas kepala Yuna (koordinat layar CSS), tetap di dalam layar. */

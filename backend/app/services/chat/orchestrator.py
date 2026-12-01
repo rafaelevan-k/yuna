@@ -14,7 +14,7 @@ import time
 from typing import Iterator
 
 from app.core.config import get_settings
-from app.services import memory
+from app.services import memory, screen
 from app.services.chat import compaction, titles
 from app.services.chat.budget import Budget, estimate_tokens, fit_history, output_reserve
 from app.services.chat.context import build_system_prompt, build_turn_context, with_turn_context
@@ -158,6 +158,16 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
         yield sse(f"File '{attachment}' tidak ditemukan. Coba upload ulang.", event="error")
         yield END_EVENT
         return
+
+    # "Yuna, lihat layarku" → screenshot dilampirkan seperti gambar yang diupload
+    if not attachment and screen.wants_screen(message):
+        try:
+            attachment = screen.capture()
+        except screen.ScreenError as e:
+            yield sse(str(e), event="error")
+            yield END_EVENT
+            return
+        yield sse(json.dumps({"attachment": attachment}), event="attachment")
 
     # 1️⃣ Perintah buka app / path (pesan dengan lampiran selalu membahas file-nya)
     result = None if attachment else handle_open_command(message)

@@ -6,7 +6,9 @@
  *  - kepala & mata mengikuti kursor; melambai saat didekati
  *  - bisa di-drag (menggantung), dilepas → jatuh & mendarat
  *  - klik → gelembung chat; jawaban dibacakan dengan lip sync
- *  - Ctrl+Shift+Space dari mana pun → bergegas ke kursor, chat langsung terbuka
+ *  - Ctrl+Shift+Space dari mana pun → bergegas ke kursor, chat langsung terbuka;
+ *    ditahan → Yuna mendengarkan, dilepas → ucapanmu dikirim
+ *  - "lihat layarku" → backend mengambil screenshot (Yuna sendiri tidak ikut terekam)
  */
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
@@ -14,7 +16,9 @@ import "./style.css";
 import { createAvatar, VIEW_H, VIEW_W } from "./avatar.js";
 import { createBrain } from "./brain.js";
 import { createChat } from "./chat.js";
+import { warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
+import { createRecorder } from "./recorder.js";
 import { createVoice } from "./voice.js";
 
 const container = document.getElementById("yuna");
@@ -24,8 +28,14 @@ container.style.height = `${VIEW_H}px`;
 const avatar = createAvatar(container);
 const voice = createVoice();
 const brain = createBrain({ width: innerWidth });
-const chat = createChat({ voice, avatar, onOpenChange: (open) => brain.setBusy(open) });
 const desktop = await createDesktop();
+const chat = createChat({
+  voice,
+  avatar,
+  recorder: createRecorder(),
+  onOpenChange: (open) => brain.setBusy(open),
+  onSending: (sending) => desktop.hideFromCapture(sending),
+});
 
 addEventListener("resize", () => brain.setWidth(innerWidth));
 brain.setWidth(innerWidth);
@@ -96,8 +106,15 @@ function onClick() {
 }
 
 // ------------------------------------------------------------------ dipanggil (shortcut global)
+const HOLD_TO_TALK_MS = 300;
+let held = 0; // waktu tombol mulai ditahan (0 = tidak ditahan)
+let holdTimer = null;
+
 function summon() {
-  if (pointer.down) return;
+  // Tombol yang ditahan bisa mengirim "pressed" berulang; abaikan, kecuali "released" ternyata hilang
+  if ((held && performance.now() - held < 60_000) || pointer.down) return;
+  held = performance.now();
+  holdTimer = setTimeout(() => chat.listen(), HOLD_TO_TALK_MS);
   if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
   else avatar.setExpression("happy", 2);
   voice.stop();
@@ -105,6 +122,11 @@ function summon() {
   chat.show();
 }
 desktop.on("summon", summon);
+desktop.on("summon-release", () => {
+  held = 0;
+  clearTimeout(holdTimer);
+  if (chat.listening === "on") chat.finishListening();
+});
 
 // ------------------------------------------------------------------ backend
 /** Sapaan pertama menunggu backend siap; kalau gagal dinyalakan, Yuna bilang kenapa. */
@@ -114,6 +136,7 @@ function onBackend(status) {
   if (status === "ready") {
     if (greeted) return;
     greeted = true;
+    warmUpSpeech();
     avatar.wave(2);
     avatar.setExpression("happy", 3);
     chat.peek("Halo Revs! Klik aku atau tekan Ctrl+Shift+Space kalau butuh sesuatu ya ✨", 6000);
