@@ -83,4 +83,18 @@ describe("brain", () => {
     expect(b.comeTo(100)).toBe(false);
     expect(b.state).toBe("drag");
   });
+
+  it("stays in place when wandering is off, but still comes when summoned", () => {
+    const b = createBrain({ width: 1600, random: () => 0.9 });
+    b.setRoam(false);
+    run(b, 30);
+    expect(b.state).toBe("idle");
+    expect(b.x).toBe(800);
+    expect(b.comeTo(300)).toBe(true);
+    run(b, 5);
+    expect(b.x).toBe(300);
+    b.setRoam(true);
+    run(b, 12);
+    expect(b.x).not.toBe(300); // jalan-jalan lagi
+  });
 });

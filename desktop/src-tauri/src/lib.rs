@@ -8,9 +8,9 @@
 mod aivis;
 mod backend;
 
-use tauri::menu::{CheckMenuItem, Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewWindow, Wry};
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, RunEvent, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 use tauri_plugin_opener::OpenerExt;
@@ -55,13 +55,10 @@ fn set_capture_hidden(window: WebviewWindow, hidden: bool) -> Result<(), String>
     Ok(())
 }
 
-/// Tampilkan / sembunyikan Yuna dan samakan teks menu tray-nya.
+/// Tampilkan / sembunyikan Yuna di desktop.
 fn set_visible(app: &AppHandle, visible: bool) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = if visible { w.show() } else { w.hide() };
-    }
-    if let Some(item) = app.try_state::<MenuItem<Wry>>() {
-        let _ = item.set_text(if visible { "Sembunyikan Yuna" } else { "Tampilkan Yuna" });
     }
 }
 
@@ -73,6 +70,76 @@ fn summon(app: &AppHandle) {
         let _ = w.set_focus();
     }
     let _ = app.emit("summon", ());
+}
+
+/// Jendela Pengaturan (satu saja; kalau sudah terbuka, dibawa ke depan).
+fn open_settings(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("settings") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+        return;
+    }
+    // WebView2 menolak jendela kedua yang opsi browser-nya berbeda dari jendela pertama
+    // (HRESULT 0x8007139F), jadi opsi jendela Yuna (autoplay, izin mikrofon) dipakai juga di sini.
+    let browser_args = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|w| w.label == "main")
+        .and_then(|w| w.additional_browser_args.clone());
+    let mut builder = WebviewWindowBuilder::new(app, "settings", WebviewUrl::App("settings.html".into()));
+    if let Some(args) = browser_args {
+        builder = builder.additional_browser_args(&args);
+    }
+    let built = builder
+        .title("Pengaturan Yuna")
+        .inner_size(560.0, 720.0)
+        .min_inner_size(460.0, 520.0)
+        .center()
+        .focused(true)
+        .build();
+    if let Err(err) = built {
+        eprintln!("Jendela Pengaturan gagal dibuka: {err}");
+    }
+}
+
+// ------------------------------------------------------------------ perintah untuk Pengaturan
+#[derive(serde::Serialize)]
+struct DesktopState {
+    autostart: bool,
+    visible: bool,
+}
+
+#[tauri::command]
+fn desktop_state(app: AppHandle) -> DesktopState {
+    DesktopState {
+        autostart: app.autolaunch().is_enabled().unwrap_or(false),
+        visible: app.get_webview_window("main").and_then(|w| w.is_visible().ok()).unwrap_or(true),
+    }
+}
+
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> Result<bool, String> {
+    let manager = app.autolaunch();
+    if enabled { manager.enable() } else { manager.disable() }.map_err(|e| e.to_string())?;
+    manager.is_enabled().map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn set_yuna_visible(app: AppHandle, visible: bool) {
+    set_visible(&app, visible);
+}
+
+#[tauri::command]
+fn restart_backend(app: AppHandle) {
+    backend::restart(&app);
+}
+
+#[tauri::command]
+fn open_web_app(app: AppHandle) -> Result<(), String> {
+    app.opener().open_url(WEB_APP_URL, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -99,7 +166,16 @@ pub fn run() {
         )
         .manage(backend::Backend::default())
         .manage(aivis::Aivis::default())
-        .invoke_handler(tauri::generate_handler![refit, set_capture_hidden, backend::backend_status])
+        .invoke_handler(tauri::generate_handler![
+            refit,
+            set_capture_hidden,
+            backend::backend_status,
+            desktop_state,
+            set_autostart,
+            set_yuna_visible,
+            restart_backend,
+            open_web_app
+        ])
         .setup(move |app| {
             backend::start(app.handle());
             aivis::watch(app.handle());
@@ -114,37 +190,22 @@ pub fn run() {
                 eprintln!("Shortcut Ctrl+Shift+Space tidak bisa dipasang: {err}");
             }
 
-            let autostart_on = app.autolaunch().is_enabled().unwrap_or(false);
-            let toggle = MenuItem::with_id(app, "toggle", "Sembunyikan Yuna", true, None::<&str>)?;
-            let summon_item = MenuItem::with_id(app, "summon", "Panggil Yuna", true, Some("Ctrl+Shift+Space"))?;
-            let web = MenuItem::with_id(app, "web", "Buka Yuna di browser", true, None::<&str>)?;
-            let autostart =
-                CheckMenuItem::with_id(app, "autostart", "Mulai bersama Windows", true, autostart_on, None::<&str>)?;
-            let restart = MenuItem::with_id(app, "restart", "Mulai ulang backend", true, None::<&str>)?;
+            // Tray: semua pengaturan ada di jendela Pengaturan (klik kiri ikon juga membukanya)
+            let settings = MenuItem::with_id(app, "settings", "Pengaturan", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Keluar", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&summon_item, &toggle, &web, &autostart, &restart, &quit])?;
-            app.manage(toggle.clone());
-
+            let menu = Menu::with_items(app, &[&settings, &quit])?;
             TrayIconBuilder::with_id("yuna")
                 .icon(app.default_window_icon().expect("ikon app").clone())
                 .tooltip("Yuna (Ctrl+Shift+Space)")
                 .menu(&menu)
-                .on_menu_event(move |app, event| match event.id.as_ref() {
-                    "summon" => summon(app),
-                    "toggle" => {
-                        let visible = app.get_webview_window("main").and_then(|w| w.is_visible().ok());
-                        set_visible(app, !visible.unwrap_or(true));
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        open_settings(tray.app_handle());
                     }
-                    "web" => {
-                        let _ = app.opener().open_url(WEB_APP_URL, None::<&str>);
-                    }
-                    "autostart" => {
-                        let manager = app.autolaunch();
-                        let want = !manager.is_enabled().unwrap_or(false);
-                        let _ = if want { manager.enable() } else { manager.disable() };
-                        let _ = autostart.set_checked(manager.is_enabled().unwrap_or(false));
-                    }
-                    "restart" => backend::restart(app),
+                })
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "settings" => open_settings(app),
                     "quit" => app.exit(0),
                     _ => {}
                 })

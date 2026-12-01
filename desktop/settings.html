@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pengaturan Yuna</title>
+  </head>
+  <body class="settings">
+    <main>
+      <header class="stage" aria-hidden="true">
+        <svg class="scene" viewBox="0 0 480 150">
+          <g class="trail">
+            <ellipse cx="96" cy="128" rx="7" ry="3" />
+            <ellipse cx="132" cy="132" rx="7" ry="3" />
+            <ellipse cx="168" cy="128" rx="7" ry="3" />
+            <ellipse cx="204" cy="132" rx="7" ry="3" />
+          </g>
+          <g class="figure">
+            <path class="hair" d="M0 -118c-15 0-23 10-23 24 0 18-3 40-9 58 8 3 18 2 22-4l10-62 10 62c4 6 14 7 22 4-6-18-9-40-9-58 0-14-8-24-23-24z" />
+            <ellipse class="halo" cx="0" cy="-124" rx="13" ry="3.5" />
+            <path
+              class="body"
+              d="M0 -116c-11 0-18 8-18 19 0 7 2 12 5 16l-9 22c-2 5 1 9 6 9h4l-4 32-8 6c-2 2 0 5 3 5h10l3-11h7l3 11h10c3 0 5-3 3-5l-8-6-4-32h4c5 0 8-4 6-9l-9-22c3-4 5-9 5-16 0-11-7-19-18-19z"
+            />
+          </g>
+          <line class="floor" x1="0" y1="138" x2="480" y2="138" />
+        </svg>
+        <p class="stage-note"></p>
+      </header>
+
+      <h1>Pengaturan Yuna</h1>
+
+      <section aria-labelledby="h-yuna">
+        <h2 id="h-yuna">Yuna di desktop</h2>
+
+        <div class="row">
+          <div class="text">
+            <label for="roam">Jalan-jalan sendiri</label>
+            <p>Kalau dimatikan, Yuna diam di tempatnya. Kamu tetap bisa menggesernya atau memanggilnya.</p>
+          </div>
+          <input type="checkbox" id="roam" class="switch" />
+        </div>
+
+        <div class="row column">
+          <div class="text">
+            <label for="scale">Ukuran</label>
+            <output id="scale-value" for="scale"></output>
+          </div>
+          <div class="slider">
+            <span aria-hidden="true">Kecil</span>
+            <input type="range" id="scale" min="60" max="180" step="5" />
+            <span aria-hidden="true">Besar</span>
+          </div>
+          <button type="button" id="scale-reset" class="link">Kembalikan ke 100%</button>
+        </div>
+
+        <div class="row">
+          <div class="text">
+            <label for="visible">Tampilkan Yuna</label>
+            <p>Sembunyikan sebentar saat presentasi atau main game.</p>
+          </div>
+          <input type="checkbox" id="visible" class="switch" />
+        </div>
+      </section>
+
+      <section aria-labelledby="h-model">
+        <h2 id="h-model">Model AI</h2>
+        <p class="lead">Sama dengan pengaturan di web app. Ubah di salah satunya, keduanya ikut berubah.</p>
+
+        <div class="notice" id="offline" hidden>
+          <p>Backend Yuna belum bisa dihubungi, jadi model dan key belum bisa diatur.</p>
+          <button type="button" id="retry" class="secondary">Coba lagi</button>
+        </div>
+
+        <form id="model-form" hidden>
+          <div class="field">
+            <label for="provider">Penyedia</label>
+            <select id="provider"></select>
+          </div>
+          <div class="field">
+            <label for="model">Model</label>
+            <input id="model" list="models" autocomplete="off" spellcheck="false" />
+            <datalist id="models"></datalist>
+          </div>
+          <div class="field" id="key-field">
+            <label for="api-key">API key</label>
+            <div class="key-row">
+              <input id="api-key" type="password" autocomplete="off" spellcheck="false" />
+              <button type="button" id="key-delete" class="danger" hidden>Hapus</button>
+            </div>
+            <p class="hint" id="key-hint"></p>
+            <div class="confirm" id="key-confirm" hidden>
+              <p>Hapus key yang tersimpan? Yuna tidak bisa memakai penyedia ini sampai key baru dimasukkan.</p>
+              <div class="actions">
+                <button type="button" id="key-confirm-yes" class="danger">Ya, hapus</button>
+                <button type="button" id="key-confirm-no" class="secondary">Batal</button>
+              </div>
+            </div>
+          </div>
+          <div class="actions">
+            <button type="submit" id="save" class="primary">Simpan</button>
+            <p class="status" id="model-status" role="status"></p>
+          </div>
+        </form>
+      </section>
+
+      <section aria-labelledby="h-system">
+        <h2 id="h-system">Sistem</h2>
+
+        <div class="row">
+          <div class="text">
+            <label for="autostart">Mulai bersama Windows</label>
+            <p>Yuna muncul sendiri setiap kali komputer menyala.</p>
+          </div>
+          <input type="checkbox" id="autostart" class="switch" />
+        </div>
+
+        <dl class="keys">
+          <div>
+            <dt>Panggil Yuna</dt>
+            <dd><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd></dd>
+          </div>
+          <div>
+            <dt>Bicara</dt>
+            <dd>Tahan <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>Space</kbd>, lepas setelah selesai</dd>
+          </div>
+        </dl>
+
+        <div class="actions wrap">
+          <button type="button" id="restart" class="secondary">Mulai ulang backend</button>
+          <button type="button" id="open-web" class="secondary">Buka Yuna di browser</button>
+          <p class="status" id="system-status" role="status"></p>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/settings/main.js"></script>
+  </body>
+</html>

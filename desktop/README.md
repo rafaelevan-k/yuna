@@ -66,8 +66,11 @@ fails to start, Yuna tells you in her speech bubble.
 - **Click** Yuna to chat. Press Esc or the × to close the bubble.
 - **Drag** her anywhere; let go and she falls back to the taskbar.
 - **Hover** over her and she waves (at most every 25 seconds).
-- The **tray icon** near the clock can call or hide her, open the web app, turn **Mulai bersama
-  Windows** (start with Windows) on or off, restart the backend, or quit.
+- Click the **tray icon** near the clock (or right-click it and choose **Pengaturan**) to open
+  Settings. There you can stop her from wandering around, make her bigger or smaller, hide her,
+  choose the AI model and enter or delete its API key (the same settings as the web app), turn
+  **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
+  app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
 
 ## How it works
@@ -80,6 +83,8 @@ fails to start, Yuna tells you in her speech bubble.
 | `src/brain.js` | Behavior state machine: idle, walk, drag, fall, land |
 | `src/avatar.js` | Loads the VRM and animates it procedurally (walk, idle, wave, dangle), plus expressions, blinking and head/eye tracking |
 | `src/voice.js` | Plays speech from the backend and turns its audio spectrum into mouth shapes |
+| `src/settings/` and `settings.html` | The Settings window |
+| `src/prefs.js` | Wandering and size preferences, shared by both windows |
 | `src/chat.js` | The chat bubble: streamed answers, voice toggle, new conversation |
 
 Clicks are only caught when the cursor is over Yuna's visible pixels (not the empty box around

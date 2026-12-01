@@ -8,8 +8,10 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
-export const VIEW_W = 260; // ukuran kanvas (px CSS)
+export const VIEW_W = 260; // ukuran kanvas pada skala 100% (px CSS)
 export const VIEW_H = 420;
+export const MIN_SCALE = 0.6;
+export const MAX_SCALE = 1.8;
 const FOV = 22;
 const FOOT_MARGIN = 0.03; // meter ruang di bawah kaki
 
@@ -21,7 +23,8 @@ export function createAvatar(container) {
   container.appendChild(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setSize(VIEW_W, VIEW_H);
+  const view = { w: VIEW_W, h: VIEW_H, scale: 1 }; // ukuran kanvas sekarang (ikut skala)
+  renderer.setSize(view.w, view.h);
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const gl = renderer.getContext();
@@ -102,7 +105,7 @@ export function createAvatar(container) {
     camTarget.set(0, centerY, 0);
     camera.position.copy(camBase);
     camera.lookAt(camTarget);
-    metersPerPx = viewH / VIEW_H;
+    metersPerPx = viewH / view.h;
   }
 
   /** Geser rig & kamera bersama di dunia 3D: gambar sama, tapi rambut terasa inersianya. */
@@ -192,8 +195,8 @@ export function createAvatar(container) {
       const head = new THREE.Vector3();
       bone("head").getWorldPosition(head);
       head.project(camera);
-      const hx = ((head.x + 1) / 2) * VIEW_W;
-      const hy = ((1 - head.y) / 2) * VIEW_H;
+      const hx = ((head.x + 1) / 2) * view.w;
+      const hy = ((1 - head.y) / 2) * view.h;
       const dx = c.look.x - hx;
       const dy = c.look.y - hy;
       targetYaw = clamp((dx / (Math.abs(dx) + 350)) * 0.75 - a.yaw, -0.6, 0.6);
@@ -239,7 +242,7 @@ export function createAvatar(container) {
 
     // Mata mengikuti kursor
     if (c.look) {
-      const ndc = new THREE.Vector3((c.look.x / VIEW_W) * 2 - 1, -(c.look.y / VIEW_H) * 2 + 1, 0.5).unproject(camera);
+      const ndc = new THREE.Vector3((c.look.x / view.w) * 2 - 1, -(c.look.y / view.h) * 2 + 1, 0.5).unproject(camera);
       const dir = ndc.sub(camera.position).normalize();
       lookTarget.position.copy(camera.position).addScaledVector(dir, camera.position.z);
     } else lookTarget.position.copy(camera.position);
@@ -249,6 +252,22 @@ export function createAvatar(container) {
   return {
     ready,
     canvas,
+    /** Ukuran kanvas sekarang (px CSS). */
+    get width() {
+      return view.w;
+    },
+    get height() {
+      return view.h;
+    },
+    /** Perbesar/perkecil Yuna (1 = ukuran normal). */
+    setScale(scale) {
+      view.scale = clamp(scale, MIN_SCALE, MAX_SCALE);
+      view.w = Math.round(VIEW_W * view.scale);
+      view.h = Math.round(VIEW_H * view.scale);
+      renderer.setSize(view.w, view.h);
+      if (vrm) frameCamera(); // metersPerPx ikut ukuran baru
+      return view.scale;
+    },
     get loaded() {
       return vrm !== null;
     },
@@ -272,11 +291,11 @@ export function createAvatar(container) {
 
     /** Apakah titik (px CSS di kanvas) mengenai tubuh Yuna (piksel tidak transparan). */
     hitTest(x, y, radius = 3) {
-      if (!vrm || x < 0 || y < 0 || x >= VIEW_W || y >= VIEW_H) return false;
+      if (!vrm || x < 0 || y < 0 || x >= view.w || y >= view.h) return false;
       const pr = renderer.getPixelRatio();
       const size = radius * 2 + 1;
       const px = Math.round(x * pr) - radius;
-      const py = Math.round((VIEW_H - y) * pr) - radius;
+      const py = Math.round((view.h - y) * pr) - radius;
       const buf = new Uint8Array(size * size * 4);
       gl.readPixels(px, py, size, size, gl.RGBA, gl.UNSIGNED_BYTE, buf);
       for (let i = 3; i < buf.length; i += 4) if (buf[i] > 24) return true;

@@ -22,6 +22,7 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
     timer: 2 + random() * 2,
     width,
     busy: false, // gelembung chat terbuka → tidak jalan-jalan
+    roam: true, // false = diam di tempat (diatur dari Pengaturan)
     pace: 1, // 1 = jalan santai, HURRY = bergegas karena dipanggil
     grab: { dx: 0, dy: 0 },
   };
@@ -71,6 +72,12 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
       }
     },
 
+    /** Jalan-jalan sendiri atau diam di tempat. Dipanggil (shortcut) tetap bisa datang ke kursor. */
+    setRoam(roam) {
+      b.roam = roam;
+      if (!roam && b.state === "walk" && b.pace === 1) toIdle();
+    },
+
     setBusy(busy) {
       b.busy = busy;
       if (busy && b.state === "walk" && b.pace === 1) toIdle(); // bergegas ke kursor tetap diteruskan
@@ -92,7 +99,8 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
       switch (b.state) {
         case "idle":
           b.timer -= dt;
-          if (b.timer <= 0 && !b.busy) {
+          if (b.timer <= 0 && (b.busy || !b.roam)) b.timer = 2;
+          else if (b.timer <= 0) {
             b.targetX = pickTarget();
             b.facing = b.targetX > b.x ? 1 : -1;
             b.state = "walk";

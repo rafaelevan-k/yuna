@@ -13,18 +13,16 @@
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
 import "./style.css";
-import { createAvatar, VIEW_H, VIEW_W } from "./avatar.js";
+import { createAvatar } from "./avatar.js";
 import { createBrain } from "./brain.js";
 import { createChat } from "./chat.js";
 import { warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
+import { loadPrefs } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
 import { createVoice } from "./voice.js";
 
 const container = document.getElementById("yuna");
-container.style.width = `${VIEW_W}px`;
-container.style.height = `${VIEW_H}px`;
-
 const avatar = createAvatar(container);
 const voice = createVoice();
 const brain = createBrain({ width: innerWidth });
@@ -37,13 +35,24 @@ const chat = createChat({
   onSending: (sending) => desktop.hideFromCapture(sending),
 });
 
+// ------------------------------------------------------------------ preferensi (dari Pengaturan)
+function applyPrefs({ roam, scale }) {
+  brain.setRoam(roam);
+  avatar.setScale(scale);
+  container.style.width = `${avatar.width}px`;
+  container.style.height = `${avatar.height}px`;
+}
+applyPrefs(loadPrefs());
+desktop.on("prefs", applyPrefs);
+addEventListener("storage", (e) => e.key === "yuna_desktop_prefs" && applyPrefs(loadPrefs())); // dev di browser
+
 addEventListener("resize", () => brain.setWidth(innerWidth));
 brain.setWidth(innerWidth);
 if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice }; // untuk debug di devtools
 
 /** Posisi kanvas di layar: kaki Yuna di (brain.x, lantai - brain.y). */
-const canvasLeft = () => brain.x - VIEW_W / 2;
-const canvasTop = () => innerHeight - VIEW_H - brain.y;
+const canvasLeft = () => brain.x - avatar.width / 2;
+const canvasTop = () => innerHeight - avatar.height - brain.y;
 
 // ------------------------------------------------------------------ interaksi
 const pointer = { down: false, dragging: false, startX: 0, startY: 0, lastX: 0 };
@@ -199,7 +208,7 @@ function frame(now) {
   }
   hovering = overYuna;
 
-  if (chat.visible) chat.place(brain.x, top + VIEW_H * 0.06);
+  if (chat.visible) chat.place(brain.x, top + avatar.height * 0.06);
   requestAnimationFrame(frame);
 }
 
