@@ -115,8 +115,10 @@ only ever shown masked.
 ## Meet Yuna on your desktop
 
 The desktop companion is a transparent window that only catches clicks on Yuna herself, so it
-never gets in the way. Click her to chat, drag her anywhere and watch her fall back to the
-taskbar, or hover over her to get a wave. Setup and build steps are in
+never gets in the way. Press Ctrl+Shift+Space from any app and she hurries over to your cursor
+with the chat open, or click her, drag her anywhere and watch her fall back to the taskbar, or
+hover over her to get a wave. She starts the backend for you, and can start with Windows too.
+Setup and build steps are in
 [desktop/README.md](desktop/README.md).
 
 ## Configuration

@@ -6,6 +6,7 @@
  *  - kepala & mata mengikuti kursor; melambai saat didekati
  *  - bisa di-drag (menggantung), dilepas → jatuh & mendarat
  *  - klik → gelembung chat; jawaban dibacakan dengan lip sync
+ *  - Ctrl+Shift+Space dari mana pun → bergegas ke kursor, chat langsung terbuka
  */
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
@@ -94,6 +95,34 @@ function onClick() {
   }
 }
 
+// ------------------------------------------------------------------ dipanggil (shortcut global)
+function summon() {
+  if (pointer.down) return;
+  if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
+  else avatar.setExpression("happy", 2);
+  voice.stop();
+  desktop.focus();
+  chat.show();
+}
+desktop.on("summon", summon);
+
+// ------------------------------------------------------------------ backend
+/** Sapaan pertama menunggu backend siap; kalau gagal dinyalakan, Yuna bilang kenapa. */
+let greeted = false;
+function onBackend(status) {
+  if (status === "starting") return;
+  if (status === "ready") {
+    if (greeted) return;
+    greeted = true;
+    avatar.wave(2);
+    avatar.setExpression("happy", 3);
+    chat.peek("Halo Revs! Klik aku atau tekan Ctrl+Shift+Space kalau butuh sesuatu ya ✨", 6000);
+    return;
+  }
+  avatar.setExpression("sad", 6);
+  chat.peek(`Aduh, otakku belum nyala: ${status}`, 12000);
+}
+
 function overBubble(x, y) {
   if (!chat.visible) return false;
   const r = chat.el.getBoundingClientRect();
@@ -124,6 +153,7 @@ function frame(now) {
   avatar.update(t, dt, {
     state: brain.state,
     facing: brain.facing,
+    pace: brain.pace,
     vx,
     look: onScreen ? { x: cx, y: cy } : null,
     speaking: voice.speaking,
@@ -153,10 +183,11 @@ function frame(now) {
 avatar.ready
   .then(() => {
     requestAnimationFrame(frame);
-    setTimeout(() => {
-      avatar.wave(2);
-      avatar.setExpression("happy", 3);
-      chat.peek("Halo Revs! Klik aku kalau butuh sesuatu ya ✨", 5000);
+    desktop.on("backend", onBackend);
+    setTimeout(async () => {
+      const status = await desktop.backendStatus().catch(() => "ready");
+      if (status === "starting") chat.peek("Bentar ya Revs, aku lagi nyalain otakku dulu…", 30000);
+      else onBackend(status);
     }, 600);
   })
   .catch((err) => {

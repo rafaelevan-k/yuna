@@ -13,11 +13,12 @@ export async function createDesktop() {
       cursor.x = e.clientX;
       cursor.y = e.clientY;
     });
-    return { cursor, isTauri, setInteractive() {}, focus() {} };
+    return { cursor, isTauri, setInteractive() {}, focus() {}, on() {}, backendStatus: async () => "ready" };
   }
 
   const { getCurrentWindow, cursorPosition } = await import("@tauri-apps/api/window");
   const { invoke } = await import("@tauri-apps/api/core");
+  const { listen } = await import("@tauri-apps/api/event");
   const win = getCurrentWindow();
   let origin = await win.outerPosition();
   let scale = await win.scaleFactor();
@@ -59,6 +60,14 @@ export async function createDesktop() {
     },
     focus() {
       return win.setFocus();
+    },
+    /** Event dari sisi Rust: "summon" (shortcut), "backend" (status backend). */
+    on(name, callback) {
+      return listen(name, (e) => callback(e.payload));
+    },
+    /** "starting" | "ready" | pesan error saat menyalakan backend. */
+    backendStatus() {
+      return invoke("backend_status");
     },
   };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBrain, LAND_TIME, WALK_SPEED } from "../brain.js";
+import { createBrain, HURRY, LAND_TIME, WALK_SPEED } from "../brain.js";
 
 const run = (brain, seconds, dt = 1 / 60) => {
   for (let t = 0; t < seconds; t += dt) brain.update(dt);
@@ -57,5 +57,30 @@ describe("brain", () => {
     expect(b.x).toBe(40);
     b.dragTo(5000, 800, 900);
     expect(b.x).toBe(960);
+  });
+
+  it("hurries to the cursor when summoned, even with the chat open", () => {
+    const b = createBrain({ width: 1600 });
+    expect(b.comeTo(200)).toBe(true);
+    b.setBusy(true); // chat terbuka saat dipanggil
+    expect(b.state).toBe("walk");
+    expect(b.facing).toBe(-1);
+    const before = b.x;
+    b.update(0.1);
+    expect(before - b.x).toBeCloseTo(WALK_SPEED * HURRY * 0.1, 5);
+    run(b, 3);
+    expect(b.x).toBe(200);
+    expect(b.state).toBe("idle");
+    expect(b.pace).toBe(1);
+    run(b, 20);
+    expect(b.x).toBe(200); // lalu diam selama chat terbuka
+  });
+
+  it("ignores a summon while dragged or already next to the cursor", () => {
+    const b = createBrain({ width: 1600 });
+    expect(b.comeTo(810)).toBe(false);
+    b.grabAt(800, 700, 900);
+    expect(b.comeTo(100)).toBe(false);
+    expect(b.state).toBe("drag");
   });
 });

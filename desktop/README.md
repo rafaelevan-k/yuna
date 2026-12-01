@@ -7,7 +7,8 @@ model, personality and history), and she reads her answers aloud with lip sync.
 
 ## What you need
 
-1. **The Yuna backend running** at `http://127.0.0.1:8000` (see the [main README](../README.md)).
+1. **The Yuna backend set up** once (its virtual environment and packages, see the
+   [main README](../README.md)). You don't need to start it yourself: see below.
 2. **The 3D model.** Copy your exported `Yuna.vrm` to `desktop/public/Yuna.vrm`. The file is not
    committed to git; replace it whenever the model changes.
 3. **Build tools** (one time): Rust (`rustup`) and the Visual Studio C++ build tools
@@ -29,19 +30,40 @@ click-through window. That's handy for tuning animations. In dev mode, `window._
 Rebuild the installer only when something in `desktop/` changes. Backend changes, such as a new
 voice, work without rebuilding.
 
+## The backend starts with her
+
+When Yuna starts and nothing is answering at `http://127.0.0.1:8000`, she starts the backend
+herself, without a console window, and stops it again when you quit her. If you already started
+the backend yourself (for example with `start_yuna.bat`), she uses that one and leaves it running.
+
+She looks for the backend folder of the repository she was built from, and for Python in the same
+places as `start_yuna.bat`: `%YUNA_VENV%`, then `F:\yuna_venv`, then `backend\venv`. To point her
+somewhere else, create `%APPDATA%\com.revs.yuna-desktop\backend.json`:
+
+```json
+{ "backend_dir": "D:\\yuna\\backend", "python": "D:\\yuna\\backend\\venv\\Scripts\\python.exe" }
+```
+
+The backend's output goes to `%LOCALAPPDATA%\com.revs.yuna-desktop\logs\backend.log`. If it
+fails to start, Yuna tells you in her speech bubble.
+
 ## Using her
 
+- **Ctrl+Shift+Space** from any app calls her: she hurries over to your cursor and the chat
+  opens, ready to type.
 - **Click** Yuna to chat. Press Esc or the × to close the bubble.
 - **Drag** her anywhere; let go and she falls back to the taskbar.
 - **Hover** over her and she waves (at most every 25 seconds).
-- The **tray icon** near the clock can hide her, open the web app, or quit.
+- The **tray icon** near the clock can call or hide her, open the web app, turn **Mulai bersama
+  Windows** (start with Windows) on or off, restart the backend, or quit.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
 
 ## How it works
 
 | File | Role |
 | --- | --- |
-| `src-tauri/src/lib.rs` | A transparent, always-on-top window covering the screen's work area, click-through by default, plus the tray menu |
+| `src-tauri/src/lib.rs` | A transparent, always-on-top window covering the screen's work area, click-through by default, plus the tray menu and the Ctrl+Shift+Space shortcut |
+| `src-tauri/src/backend.rs` | Starts the backend when it isn't running and stops it on quit |
 | `src/desktop.js` | Reads the cursor position anywhere on screen and decides when the window should catch clicks |
 | `src/brain.js` | Behavior state machine: idle, walk, drag, fall, land |
 | `src/avatar.js` | Loads the VRM and animates it procedurally (walk, idle, wave, dangle), plus expressions, blinking and head/eye tracking |

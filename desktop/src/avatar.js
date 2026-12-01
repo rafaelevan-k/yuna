@@ -123,7 +123,7 @@ export function createAvatar(container) {
     a.land = c.state === "land" ? 1 : approach(a.land, 0, 5, dt);
     a.waveTimer = Math.max(0, a.waveTimer - dt);
     a.wave = approach(a.wave, a.waveTimer > 0 ? 1 : 0, 7, dt);
-    a.phase += dt * Math.PI * 2 * 1.75;
+    a.phase += dt * Math.PI * 2 * 1.75 * Math.sqrt(c.pace ?? 1); // langkah lebih cepat saat bergegas
     a.yaw = approach(a.yaw, c.facing * 1.15, 5, dt);
     a.tilt = approach(a.tilt, c.state === "drag" ? clamp(-c.vx * 0.0005, -0.35, 0.35) : 0, 6, dt);
 

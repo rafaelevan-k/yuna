@@ -4,10 +4,12 @@
  *
  *   idle --(waktu habis)--> walk --(sampai)--> idle
  *   (state apa pun) --(dipegang)--> drag --(dilepas)--> fall --> land --> idle
+ *   idle/walk --(dipanggil)--> walk cepat ke kursor --> idle
  */
 export const WALK_SPEED = 75; // px/detik
 export const GRAVITY = 2600; // px/detik²
 export const LAND_TIME = 0.45; // detik jongkok kecil setelah mendarat
+export const HURRY = 3.5; // kelipatan kecepatan saat dipanggil (shortcut)
 
 export function createBrain({ width, margin = 120, random = Math.random } = {}) {
   const b = {
@@ -20,6 +22,7 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
     timer: 2 + random() * 2,
     width,
     busy: false, // gelembung chat terbuka → tidak jalan-jalan
+    pace: 1, // 1 = jalan santai, HURRY = bergegas karena dipanggil
     grab: { dx: 0, dy: 0 },
   };
 
@@ -34,6 +37,7 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
 
   function toIdle(min = 3, max = 9) {
     b.state = "idle";
+    b.pace = 1;
     b.targetX = null;
     b.facing = 0;
     b.timer = min + random() * (max - min);
@@ -69,7 +73,19 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
 
     setBusy(busy) {
       b.busy = busy;
-      if (busy && b.state === "walk") toIdle();
+      if (busy && b.state === "walk" && b.pace === 1) toIdle(); // bergegas ke kursor tetap diteruskan
+    },
+
+    /** Dipanggil lewat shortcut: bergegas ke posisi x (biasanya kursor). Tidak saat dipegang/jatuh. */
+    comeTo(x) {
+      if (b.state !== "idle" && b.state !== "walk") return false;
+      const target = Math.min(Math.max(x, 40), Math.max(40, b.width - 40));
+      if (Math.abs(target - b.x) < 30) return false;
+      b.targetX = target;
+      b.facing = target > b.x ? 1 : -1;
+      b.state = "walk";
+      b.pace = HURRY;
+      return true;
     },
 
     update(dt) {
@@ -83,7 +99,7 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
           }
           break;
         case "walk": {
-          const step = WALK_SPEED * dt;
+          const step = WALK_SPEED * b.pace * dt;
           const left = b.targetX - b.x;
           if (Math.abs(left) <= step) {
             b.x = b.targetX;
