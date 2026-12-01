@@ -44,6 +44,11 @@ somewhere else, create `%APPDATA%\com.revs.yuna-desktop\backend.json`:
 { "backend_dir": "D:\\yuna\\backend", "python": "D:\\yuna\\backend\\venv\\Scripts\\python.exe" }
 ```
 
+When Yuna's voice is set to AivisSpeech (Settings, **Suara**), she also starts the AivisSpeech
+engine in the background, on the GPU if GPU mode is on in the AivisSpeech app, and stops it when
+you quit or switch to another voice. You don't need to open the AivisSpeech app. Its output goes
+to `aivis.log` next to `backend.log`.
+
 The backend's output goes to `%LOCALAPPDATA%\com.revs.yuna-desktop\logs\backend.log`. If it
 fails to start, Yuna tells you in her speech bubble.
 
@@ -53,7 +58,8 @@ fails to start, Yuna tells you in her speech bubble.
   opens, ready to type.
 - **Hold Ctrl+Shift+Space and talk**, then let go: she writes down what you said and answers. The
   microphone button in the bubble does the same with a click to start and a click to stop.
-  Speech is recognized on your PC by Whisper; the first use downloads the model (about 460 MB).
+  Speech is recognized on your PC by Whisper (`large-v3-turbo`, on an NVIDIA GPU when one is available); the
+  first use downloads the model (about 1.6 GB).
 - **"Yuna, lihat layarku"** (look at my screen), or the screen button in the bubble, sends her a
   screenshot of your main screen along with your question. She hides herself from the
   screenshot, and she only takes one when you ask.

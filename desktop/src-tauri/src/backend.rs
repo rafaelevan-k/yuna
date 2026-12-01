@@ -69,6 +69,11 @@ fn backend_dir(config: &Config) -> PathBuf {
         .unwrap_or_else(|| Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join("..").join("backend"))
 }
 
+/// Folder data backend (riwayat, settings.json, dll.).
+pub fn data_dir(app: &AppHandle) -> PathBuf {
+    backend_dir(&load_config(app)).join("data")
+}
+
 /// Python yang dipakai, urutannya sama dengan start_yuna.bat: YUNA_VENV → F:\yuna_venv → backend\venv.
 fn python(config: &Config, dir: &Path) -> Option<PathBuf> {
     let mut candidates = Vec::new();

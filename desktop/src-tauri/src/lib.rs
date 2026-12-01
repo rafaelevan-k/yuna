@@ -2,8 +2,10 @@
 //! selalu di atas, dan tembus klik. Frontend yang memutuskan kapan klik ditangkap
 //! (saat kursor ada di atas Yuna atau gelembung chat).
 //!
-//! Juga: backend ikut dinyalakan (lihat backend.rs), mulai bersama Windows (opsional),
+//! Juga: backend ikut dinyalakan (lihat backend.rs), AivisSpeech Engine kalau suara Yuna
+//! memakai AivisSpeech (aivis.rs), mulai bersama Windows (opsional),
 //! dan shortcut global Ctrl+Shift+Space untuk memanggil Yuna dari aplikasi mana pun.
+mod aivis;
 mod backend;
 
 use tauri::menu::{CheckMenuItem, Menu, MenuItem};
@@ -96,9 +98,11 @@ pub fn run() {
                 .build(),
         )
         .manage(backend::Backend::default())
+        .manage(aivis::Aivis::default())
         .invoke_handler(tauri::generate_handler![refit, set_capture_hidden, backend::backend_status])
         .setup(move |app| {
             backend::start(app.handle());
+            aivis::watch(app.handle());
 
             let window = app.get_webview_window("main").expect("jendela main tidak ada");
             fit_to_work_area(&window)?;
@@ -153,6 +157,7 @@ pub fn run() {
     app.run(|app, event| {
         if let RunEvent::Exit = event {
             backend::stop(app);
+            aivis::stop(app);
         }
     });
 }

@@ -110,7 +110,7 @@ only ever shown masked.
 | Work on a code project | Switch to **Coding**, click the project chip above the message box, then choose a recent project or **Browse folder...**. New sessions start with your last project, and a session's project locks after your first message. |
 | Open an app or a folder | "buka notepad" or "buka D:\Kuliah" (*buka* means open). |
 | Listen to an answer | Press **Dengarkan** (listen) under any reply. |
-| Hear Yuna speak Japanese | Install and open [AivisSpeech](https://aivis-project.com/), a free local voice engine. Then go to Settings, **Suara** (voice), choose AivisSpeech and a voice. If AivisSpeech is closed, Yuna falls back to Edge TTS. |
+| Hear Yuna speak Japanese | Install and open [AivisSpeech](https://aivis-project.com/), a free local voice engine. Then go to Settings, **Suara** (voice), choose AivisSpeech and a voice. The desktop companion starts the AivisSpeech engine for you; otherwise keep the AivisSpeech app open. If the engine isn't running, Yuna falls back to Edge TTS. |
 | Show Yuna your screen | Ask "lihat layarku, ini error apa?" (look at my screen, what is this error?). She gets a screenshot of your main screen, only when you ask. Needs a model that can read images. |
 | Check context usage | Hover the small ring above the message box. |
 | Go back to an old conversation | Open the sidebar. Rename or delete sessions from there too. |
@@ -135,7 +135,7 @@ The defaults work for most setups. To change something, copy `backend/.env.examp
 | `YUNA_DATA_DIR` | Where history, uploads, settings and indexes are stored | `backend/data` |
 | `YUNA_MAX_UPLOAD_MB` | Largest file you can attach | `20` |
 | `YUNA_AIVIS_URL` | Address of the AivisSpeech engine | `http://127.0.0.1:10101` |
-| `YUNA_STT_MODEL` | Whisper model for speech-to-text: `tiny`, `base`, `small`, `medium` or `large-v3` | `small` |
+| `YUNA_STT_MODEL` | Whisper model for speech-to-text: `tiny`, `base`, `small`, `medium`, `large-v3` or `large-v3-turbo` | `large-v3-turbo` |
 | `YUNA_STT_LANGUAGE` | Language you speak, or empty to detect it | `id` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, ... | Provide keys through the environment instead of the settings panel | none |
 
