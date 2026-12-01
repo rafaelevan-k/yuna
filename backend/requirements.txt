@@ -17,4 +17,5 @@ openpyxl>=3.1
 edge-tts>=7.3
 httpx>=0.28  # AivisSpeech Engine (TTS Jepang lokal)
 faster-whisper>=1.1  # speech-to-text lokal (bicara ke Yuna)
+# GPU NVIDIA (opsional, Windows/Linux): pip install nvidia-cublas-cu12 "nvidia-cudnn-cu12>=9,<10"
 Pillow>=10  # screenshot layar ("lihat layarku")

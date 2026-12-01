@@ -1,10 +1,12 @@
 """
 Speech-to-text lokal dengan faster-whisper (gratis, tanpa internet setelah model diunduh).
 
-Model diunduh sekali ke data/models/whisper saat pertama dipakai, lalu disimpan di
+Model (default large-v3-turbo) diunduh sekali ke data/models/whisper saat pertama dipakai, lalu disimpan di
 memori. Jalan di GPU NVIDIA kalau library CUDA-nya ada, selain itu di CPU (int8).
 """
 import logging
+import os
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -14,6 +16,27 @@ from app.core.config import get_settings
 logger = logging.getLogger(__name__)
 
 MAX_AUDIO_BYTES = 15 * 1024 * 1024  # ~ beberapa menit audio webm/opus
+
+# Kata yang sering dipakai Revs: diberikan ke Whisper sebagai contoh konteks supaya
+# nama dan perintah ini lebih sering dikenali dengan ejaan yang benar.
+VOCABULARY_PROMPT = (
+    "Yuna, tolong bukain notepad dong. Revs lagi ngoding pakai VS Code. "
+    "Yuna, lihat layarku, ini error apa? Buka folder Downloads. "
+    "Oke Revs, aku dengerin kok."
+)
+
+
+def _add_cuda_dll_dirs() -> None:
+    """Windows: DLL CUDA dari paket pip nvidia-* (cuBLAS, cuDNN) supaya bisa dipakai ctranslate2."""
+    if sys.platform != "win32":
+        return
+    base = Path(sys.prefix) / "Lib" / "site-packages" / "nvidia"
+    for sub in ("cublas", "cudnn", "cuda_nvrtc"):
+        bin_dir = base / sub / "bin"
+        if bin_dir.is_dir():
+            os.add_dll_directory(str(bin_dir))
+            if str(bin_dir) not in os.environ.get("PATH", ""):
+                os.environ["PATH"] = str(bin_dir) + os.pathsep + os.environ.get("PATH", "")
 
 _model = None
 _model_lock = threading.Lock()
@@ -39,6 +62,7 @@ def _load():
             return _model
         if not available():
             raise STTError("Paket faster-whisper belum terpasang. Jalankan: pip install -r requirements.txt")
+        _add_cuda_dll_dirs()
         from faster_whisper import WhisperModel
 
         settings = get_settings()
@@ -83,6 +107,7 @@ def transcribe(audio: bytes, suffix: str = ".webm") -> str:
                 beam_size=5,
                 vad_filter=True,  # buang jeda hening di awal/akhir
                 condition_on_previous_text=False,
+                initial_prompt=VOCABULARY_PROMPT,
             )
             return " ".join(s.text.strip() for s in segments).strip()
         except Exception as e:

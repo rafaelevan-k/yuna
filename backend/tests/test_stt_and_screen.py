@@ -30,6 +30,7 @@ def test_transcribe_endpoint(client, whisper):
     audio, options = whisper.calls[0]
     assert audio == b"OggS-audio"
     assert options["language"] == "id" and options["vad_filter"] is True
+    assert "Yuna" in options["initial_prompt"]  # petunjuk kosakata ikut dikirim
 
 
 def test_transcribe_rejects_empty_or_huge_audio(client, whisper):
