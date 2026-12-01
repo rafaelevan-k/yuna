@@ -3,4 +3,8 @@ dist/
 src-tauri/target/
 src-tauri/gen/
 # Model 3D Yuna disalin dari folder Blender (lihat README), tidak ikut di-commit
-public/Yuna.vrm
+# Model 3D tidak di-commit (aset pribadi / milik pihak lain)
+public/*.vrm
+public/*.glb
+public/*.gltf
+public/*.fbx

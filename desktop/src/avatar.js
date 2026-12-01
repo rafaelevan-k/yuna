@@ -66,7 +66,9 @@ export function createAvatar(container) {
       (gltf) => {
         vrm = gltf.userData.vrm;
         VRMUtils.removeUnnecessaryVertices(gltf.scene);
-        VRMUtils.combineSkeletons?.(gltf.scene);
+        // combineSkeletons sengaja tidak dipakai: pada model dengan banyak tulang dan
+        // mesh yang memakai subset tulang berbeda (mis. model dari game), indeks tulang
+        // bisa tertukar sehingga rambut ikut terseret tulang kaki saat berjalan.
         if (vrm.meta?.metaVersion === "0") VRMUtils.rotateVRM0(vrm);
         vrm.scene.traverse((o) => (o.frustumCulled = false));
         rig.add(vrm.scene);
@@ -249,6 +251,10 @@ export function createAvatar(container) {
     canvas,
     get loaded() {
       return vrm !== null;
+    },
+    /** Model VRM yang dimuat (untuk debug lewat window.__yuna di mode dev). */
+    get vrm() {
+      return vrm;
     },
 
     /**
