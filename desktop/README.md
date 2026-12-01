@@ -2,8 +2,9 @@
 
 A 3D version of Yuna that lives on your desktop, built with Tauri v2, three.js and three-vrm.
 She walks along the taskbar, follows your cursor with her head and eyes, and can be picked up
-and dropped. Click her to open a chat bubble: it uses the same backend as the web app (same
-model, personality and history), and she reads her answers aloud with lip sync.
+and dropped. Click her to open a chat bubble and type, or hold Ctrl+Shift+Space and talk. She uses
+the same backend as the web app (same model, personality and history), reads her answers aloud
+with lip sync, and shows them as subtitles that type along with her voice.
 
 ## What you need
 
@@ -50,14 +51,20 @@ you quit or switch to another voice. You don't need to open the AivisSpeech app.
 to `aivis.log` next to `backend.log`.
 
 The backend's output goes to `%LOCALAPPDATA%\com.revs.yuna-desktop\logs\backend.log`. If it
-fails to start, Yuna tells you in her speech bubble.
+fails to start, Yuna tells you in a subtitle.
 
 ## Using her
 
 - **Ctrl+Shift+Space** from any app calls her: she hurries over to your cursor and the chat
-  opens, ready to type.
-- **Hold Ctrl+Shift+Space and talk**, then let go: she writes down what you said and answers. The
-  microphone button in the bubble does the same with a click to start and a click to stop.
+  opens, ready to type. When she stays in place (wandering off, or half body) she doesn't move;
+  only the chat opens.
+- **Hold Ctrl+Shift+Space and talk**, then let go: she writes down what you said and answers. No
+  chat bubble opens and your app keeps focus; you see "Aku dengerin…" while she listens, then
+  what she heard. The microphone button in the bubble does the same with a click to start and a
+  click to stop.
+- Her **answers appear as subtitles** below her (white with a black outline, sized to her), typed
+  in time with her voice. With her voice off they type at reading speed. Code blocks aren't read
+  out; open the web app to see them.
   Speech is recognized on your PC by Whisper (`large-v3-turbo`, on an NVIDIA GPU when one is available); the
   first use downloads the model (about 1.6 GB).
 - **"Yuna, lihat layarku"** (look at my screen), or the screen button in the bubble, sends her a
@@ -67,7 +74,9 @@ fails to start, Yuna tells you in her speech bubble.
 - **Drag** her anywhere; let go and she falls back to the taskbar.
 - **Hover** over her and she waves (at most every 25 seconds).
 - Click the **tray icon** near the clock (or right-click it and choose **Pengaturan**) to open
-  Settings. There you can stop her from wandering around, make her bigger or smaller, hide her,
+  Settings. There you can switch between full body and half body (**Setengah badan**: waist up at
+  the bottom edge of the screen, like a VTuber, without wandering), stop her from wandering
+  around, make her bigger or smaller (60% to 250%, never taller than the screen), hide her,
   choose the AI model and enter or delete its API key (the same settings as the web app), turn
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
@@ -85,7 +94,8 @@ fails to start, Yuna tells you in her speech bubble.
 | `src/voice.js` | Plays speech from the backend and turns its audio spectrum into mouth shapes |
 | `src/settings/` and `settings.html` | The Settings window |
 | `src/prefs.js` | Wandering and size preferences, shared by both windows |
-| `src/chat.js` | The chat bubble: streamed answers, voice toggle, new conversation |
+| `src/chat.js` | The chat bubble for typing, voice toggle, new conversation, and talking with the microphone |
+| `src/subtitle.js` | Yuna's answers as subtitles, typed along with her voice |
 
 Clicks are only caught when the cursor is over Yuna's visible pixels (not the empty box around
 her) or over the chat bubble. Everywhere else, clicks go through to the apps behind her.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatReply, moodOf } from "../text.js";
+import { formatReply, moodOf, plainText, subtitleAt, subtitleSegments } from "../text.js";
 
 describe("moodOf", () => {
   it.each([
@@ -21,5 +21,29 @@ describe("formatReply", () => {
   it("formats code, lists and headings", () => {
     expect(formatReply("## Judul\n- satu\n- `dua`")).toBe("<strong>Judul</strong>\n• satu\n• <code>dua</code>");
     expect(formatReply("```js\nlet a = 1;\n```")).toBe("<pre>let a = 1;</pre>");
+  });
+});
+
+describe("subtitles", () => {
+  it("strips markdown and replaces code blocks", () => {
+    expect(plainText("**Halo** Revs!\n- satu\n```js\nx()\n```\nPakai `npm`.")).toBe(
+      "Halo Revs! satu (kodenya ada di web app) Pakai npm.",
+    );
+  });
+
+  it("splits at sentence ends and keeps every line short", () => {
+    const text = "Halo Revs! Aku sudah buka folder Downloads ya. " + "Ini kalimat yang panjang sekali, ".repeat(6);
+    const segs = subtitleSegments(text, 60);
+    expect(segs[0].text).toBe("Halo Revs! Aku sudah buka folder Downloads ya.");
+    for (const s of segs) expect(s.text.length).toBeLessThanOrEqual(60);
+    expect(segs.map((s) => s.text).join(" ")).toBe(text.trim());
+    for (const s of segs) expect(text.slice(s.start, s.start + s.text.length)).toBe(s.text);
+  });
+
+  it("types the line that is being spoken", () => {
+    const segs = subtitleSegments("Satu dua. Tiga empat.", 12);
+    expect(subtitleAt(segs, 4)).toMatchObject({ index: 0, text: "Satu" });
+    expect(subtitleAt(segs, 12)).toMatchObject({ index: 1, text: "Ti" });
+    expect(subtitleAt(segs, 999)).toMatchObject({ index: 1, text: "Tiga empat." });
   });
 });

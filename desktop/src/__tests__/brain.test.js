@@ -84,17 +84,36 @@ describe("brain", () => {
     expect(b.state).toBe("drag");
   });
 
-  it("stays in place when wandering is off, but still comes when summoned", () => {
+  it("stays in place when wandering is off, even when summoned", () => {
     const b = createBrain({ width: 1600, random: () => 0.9 });
     b.setRoam(false);
     run(b, 30);
     expect(b.state).toBe("idle");
     expect(b.x).toBe(800);
-    expect(b.comeTo(300)).toBe(true);
+    expect(b.comeTo(300)).toBe(false);
     run(b, 5);
-    expect(b.x).toBe(300);
+    expect(b.x).toBe(800);
     b.setRoam(true);
     run(b, 12);
-    expect(b.x).not.toBe(300); // jalan-jalan lagi
+    expect(b.x).not.toBe(800); // jalan-jalan lagi
+  });
+
+  it("stops hurrying to the cursor when wandering is turned off", () => {
+    const b = createBrain({ width: 1600 });
+    b.comeTo(200);
+    b.update(0.1);
+    b.setRoam(false);
+    expect(b.state).toBe("idle");
+  });
+
+  it("only slides sideways when grounded (half body)", () => {
+    const b = createBrain({ width: 1600 });
+    b.setGrounded(true);
+    b.grabAt(800, 700, 900);
+    b.dragTo(500, 300, 900);
+    expect(b.x).toBe(500);
+    expect(b.y).toBe(0);
+    b.release();
+    expect(b.state).toBe("idle");
   });
 });

@@ -1,9 +1,10 @@
 /**
- * Gelembung chat di atas kepala Yuna. Memakai backend yang sama dengan web app,
- * lalu jawaban dibacakan (TTS) sambil mulut Yuna bergerak.
+ * Ngobrol dengan Yuna. Gelembung di atas kepalanya hanya untuk mengetik (muncul saat Yuna
+ * diklik); jawaban Yuna selalu tampil sebagai subtitle (subtitle.js) sambil dibacakan (TTS).
+ * Bicara lewat shortcut tidak memunculkan gelembung sama sekali.
  */
 import { newSession, speechUrl, streamChat, transcribe } from "./api.js";
-import { formatReply, moodOf } from "./text.js";
+import { moodOf } from "./text.js";
 
 const ICON = {
   voiceOn:
@@ -25,7 +26,7 @@ const SCREEN_ASK = "Yuna, lihat layarku.";
  * recorder: perekam mikrofon (recorder.js). onSending(true/false): dipanggil selama menunggu
  * jawaban, dipakai untuk menyembunyikan Yuna dari screenshot "lihat layarku".
  */
-export function createChat({ voice, avatar, recorder, onOpenChange, onSending }) {
+export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, onSending }) {
   const el = document.getElementById("bubble");
   el.innerHTML = `
     <header>
@@ -34,10 +35,7 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
       <button type="button" data-act="fresh" class="icon" title="Obrolan baru" aria-label="Obrolan baru">${ICON.fresh}</button>
       <button type="button" data-act="close" class="icon" title="Tutup (Esc)" aria-label="Tutup">${ICON.close}</button>
     </header>
-    <div class="log" aria-live="polite">
-      <p class="you" hidden></p>
-      <div class="reply"></div>
-    </div>
+    <p class="you" hidden></p>
     <form>
       <input name="q" autocomplete="off" placeholder="Ngobrol sama Yuna…" maxlength="8000" />
       <button type="button" data-act="screen" class="icon" title="Lihat layarku" aria-label="Lihat layarku">${ICON.screen}</button>
@@ -45,8 +43,6 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
       <button type="submit" class="send" aria-label="Kirim">${ICON.send}</button>
     </form>`;
   const youEl = el.querySelector(".you");
-  const replyEl = el.querySelector(".reply");
-  const logEl = el.querySelector(".log");
   const form = el.querySelector("form");
   const input = form.elements.q;
   const sendBtn = form.querySelector(".send");
@@ -54,7 +50,6 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
   const micBtn = el.querySelector('[data-act="mic"]');
 
   let open = false;
-  let peekTimer = null;
   let controller = null;
   let voiceOn = localStorage.getItem("yuna_desktop_voice") !== "off";
 
@@ -65,57 +60,51 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
   }
   renderVoice();
 
-  function setMode(mode) {
-    el.dataset.mode = mode; // "chat" | "peek" | ""
-    el.hidden = !mode;
-  }
-  setMode("");
-
-  function setReply(html, { error = false } = {}) {
-    replyEl.innerHTML = html;
-    replyEl.classList.toggle("error", error);
-    logEl.scrollTop = logEl.scrollHeight;
-  }
+  el.hidden = true;
 
   function show() {
-    clearTimeout(peekTimer);
     open = true;
-    setMode("chat");
+    el.hidden = false;
     onOpenChange?.(true);
     requestAnimationFrame(() => input.focus());
   }
 
   function hide() {
     open = false;
-    setMode("");
+    el.hidden = true;
     onOpenChange?.(false);
   }
 
-  /** Pesan singkat tanpa kolom input, hilang sendiri. */
-  function peek(text, ms = 4500) {
-    if (open) return setReply(formatReply(text));
-    youEl.hidden = true;
-    setReply(formatReply(text));
-    setMode("peek");
-    clearTimeout(peekTimer);
-    peekTimer = setTimeout(() => !open && setMode(""), ms);
+  /** Yuna bilang sesuatu (tanpa suara) lewat subtitle, mis. sapaan. hold = lama tampil setelah selesai. */
+  function peek(text, hold) {
+    subtitle.say(text, hold ? { hold } : {});
   }
 
+  function sayError(message) {
+    subtitle.say(message);
+    avatar.setExpression("sad", 4);
+  }
+
+  /** true = selesai dibacakan, false = tanpa suara / gagal, "stopped" = dihentikan. */
   async function speak(text) {
-    if (!voiceOn || !text.trim()) return;
+    if (!voiceOn || !text.trim()) return false;
     try {
       await voice.play(await speechUrl(text));
+      return true;
     } catch (err) {
-      if (err.name !== "AbortError") console.warn("TTS:", err.message);
+      if (err.name === "AbortError") return "stopped";
+      console.warn("TTS:", err.message);
+      return false;
     }
   }
 
-  async function send(text) {
+  /** heard = teks dari ucapanmu (bicara), ditampilkan kecil di atas subtitle selama Yuna berpikir. */
+  async function send(text, { heard = false } = {}) {
     if (controller || !text.trim()) return;
     voice.stop();
     youEl.textContent = text;
     youEl.hidden = false;
-    setReply('<span class="thinking">Sebentar</span>');
+    subtitle.note(heard ? `“${text.trim()}”` : "", { thinking: true });
     avatar.setExpression("relaxed", 30, 0.6);
     controller = new AbortController();
     sendBtn.innerHTML = ICON.stop;
@@ -124,23 +113,14 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
 
     let reply = "";
     try {
-      await streamChat(
-        text,
-        (chunk) => {
-          reply += chunk;
-          setReply(formatReply(reply));
-        },
-        controller.signal,
-      );
+      await streamChat(text, (chunk) => (reply += chunk), controller.signal);
       avatar.setExpression(moodOf(reply), 5);
       controller = null;
-      speak(reply);
+      subtitle.say(reply, { speech: voiceOn });
+      speak(reply).then((done) => (done === "stopped" ? subtitle.hide() : subtitle.speechEnded(done)));
     } catch (err) {
-      if (err.name === "AbortError") setReply(formatReply(reply ? `${reply}\n\n_(dihentikan)_` : "_(dihentikan)_"));
-      else {
-        setReply(formatReply(err.message), { error: true });
-        avatar.setExpression("sad", 4);
-      }
+      if (err.name === "AbortError") subtitle.hide();
+      else sayError(err.message);
     } finally {
       onSending?.(false);
       controller = null;
@@ -163,14 +143,13 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
   /** Mulai mendengarkan (tombol mic atau tahan shortcut). */
   function listen() {
     if (!recorder || listening || controller) return;
-    if (!open) show();
     voice.stop();
     setListening("on");
+    subtitle.note("Aku dengerin…");
     avatar.setExpression("relaxed", 60, 0.6);
     recorder.start().catch((err) => {
       setListening("");
-      setReply(formatReply(err.message), { error: true });
-      avatar.setExpression("sad", 4);
+      sayError(err.message);
     });
   }
 
@@ -178,21 +157,21 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
   async function finishListening() {
     if (listening !== "on") return;
     setListening("busy");
+    subtitle.note("", { thinking: true });
     try {
       const blob = await recorder.stop();
       const text = blob ? (await transcribe(blob)).trim() : "";
       setListening("");
-      if (text) send(text);
+      if (text) send(text, { heard: true });
       else {
         avatar.setExpression("relaxed", 2);
-        setReply(formatReply("Hmm? Aku nggak dengar apa-apa, Revs. Coba lagi ya."));
+        subtitle.say("Hmm? Aku nggak dengar apa-apa, Revs. Coba lagi ya.");
       }
     } catch (err) {
       setListening("");
-      setReply(formatReply(err.message), { error: true });
-      avatar.setExpression("sad", 4);
+      sayError(err.message);
     } finally {
-      requestAnimationFrame(() => input.focus());
+      if (open) requestAnimationFrame(() => input.focus());
     }
   }
 
@@ -200,6 +179,7 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
     if (listening !== "on") return false;
     recorder.cancel();
     setListening("");
+    subtitle.hide();
     avatar.setExpression("neutral", 0.1);
     return true;
   }
@@ -213,7 +193,6 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
   });
 
   el.addEventListener("click", (e) => {
-    if (el.dataset.mode === "peek") return show();
     const act = e.target.closest("button")?.dataset.act;
     if (act === "close") hide();
     if (act === "mic") listening === "on" ? finishListening() : listen();
@@ -233,7 +212,7 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
       voice.stop();
       newSession();
       youEl.hidden = true;
-      setReply(formatReply("Oke, kita mulai obrolan baru. Ada apa, Revs?"));
+      subtitle.say("Oke, kita mulai obrolan baru. Ada apa, Revs?");
       input.focus();
     }
   });
@@ -262,13 +241,22 @@ export function createChat({ voice, avatar, recorder, onOpenChange, onSending })
     toggle: () => (open ? hide() : show()),
 
     /** Letakkan gelembung di atas kepala Yuna (koordinat layar CSS), tetap di dalam layar. */
-    place(centerX, headTop) {
+    /** halfWidth = setengah lebar Yuna; dipakai saat Yuna besar dan tidak ada ruang di atas kepala. */
+    place(centerX, headTop, halfWidth = 0) {
       const w = el.offsetWidth;
       const h = el.offsetHeight;
-      const left = Math.min(Math.max(centerX - w / 2, 12), innerWidth - w - 12);
+      let left = Math.min(Math.max(centerX - w / 2, 12), innerWidth - w - 12);
       let top = headTop - h - 14;
-      el.classList.toggle("below", top < 12);
-      if (top < 12) top = headTop + 80; // terlalu tinggi (Yuna sedang diangkat) → taruh di bawah kepala
+      const roomAbove = top >= 12;
+      const beside = !roomAbove && halfWidth > 140; // Yuna besar → gelembung di samping kepala
+      el.classList.toggle("below", !roomAbove && !beside);
+      el.classList.toggle("side", beside);
+      if (beside) {
+        const gap = halfWidth * 0.45;
+        left = centerX + gap + w <= innerWidth - 12 ? centerX + gap : centerX - gap - w;
+        left = Math.min(Math.max(left, 12), innerWidth - w - 12);
+        top = Math.min(Math.max(headTop + 30, 12), innerHeight - h - 12);
+      } else if (!roomAbove) top = headTop + 80; // terlalu tinggi (Yuna sedang diangkat) → taruh di bawah kepala
       el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
       el.style.setProperty("--tail", `${Math.round(Math.min(Math.max(centerX - left, 28), w - 28))}px`);
     },

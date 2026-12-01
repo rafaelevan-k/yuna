@@ -12,6 +12,7 @@
  */
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
+import "@fontsource/onest/800.css";
 import "./style.css";
 import { createAvatar } from "./avatar.js";
 import { createBrain } from "./brain.js";
@@ -20,6 +21,7 @@ import { warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
 import { loadPrefs } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
+import { createSubtitle } from "./subtitle.js";
 import { createVoice } from "./voice.js";
 
 const container = document.getElementById("yuna");
@@ -27,28 +29,38 @@ const avatar = createAvatar(container);
 const voice = createVoice();
 const brain = createBrain({ width: innerWidth });
 const desktop = await createDesktop();
+const subtitle = createSubtitle({ voice });
 const chat = createChat({
   voice,
   avatar,
+  subtitle,
   recorder: createRecorder(),
   onOpenChange: (open) => brain.setBusy(open),
   onSending: (sending) => desktop.hideFromCapture(sending),
 });
 
 // ------------------------------------------------------------------ preferensi (dari Pengaturan)
-function applyPrefs({ roam, scale }) {
-  brain.setRoam(roam);
-  avatar.setScale(scale);
+/** Setengah badan: Yuna berdiri di tepi bawah layar seperti VTuber, tidak jalan-jalan sendiri. */
+let prefs = loadPrefs();
+function applyPrefs(next = prefs) {
+  prefs = next;
+  const half = prefs.framing === "half";
+  brain.setRoam(prefs.roam && !half);
+  brain.setGrounded(half);
+  avatar.setView({ framing: prefs.framing, scale: prefs.scale, maxHeight: innerHeight });
   container.style.width = `${avatar.width}px`;
   container.style.height = `${avatar.height}px`;
 }
-applyPrefs(loadPrefs());
+applyPrefs();
 desktop.on("prefs", applyPrefs);
 addEventListener("storage", (e) => e.key === "yuna_desktop_prefs" && applyPrefs(loadPrefs())); // dev di browser
 
-addEventListener("resize", () => brain.setWidth(innerWidth));
+addEventListener("resize", () => {
+  brain.setWidth(innerWidth);
+  applyPrefs(); // ukuran maksimum ikut tinggi layar
+});
 brain.setWidth(innerWidth);
-if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice }; // untuk debug di devtools
+if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice, subtitle }; // untuk debug di devtools
 
 /** Posisi kanvas di layar: kaki Yuna di (brain.x, lantai - brain.y). */
 const canvasLeft = () => brain.x - avatar.width / 2;
@@ -119,22 +131,31 @@ const HOLD_TO_TALK_MS = 300;
 let held = 0; // waktu tombol mulai ditahan (0 = tidak ditahan)
 let holdTimer = null;
 
+/**
+ * Ditekan sebentar → gelembung chat untuk mengetik. Ditahan → Yuna mendengarkan tanpa
+ * gelembung (fokus tetap di aplikasimu); dilepas → ucapanmu dikirim, jawaban jadi subtitle.
+ */
 function summon() {
   // Tombol yang ditahan bisa mengirim "pressed" berulang; abaikan, kecuali "released" ternyata hilang
   if ((held && performance.now() - held < 60_000) || pointer.down) return;
   held = performance.now();
-  holdTimer = setTimeout(() => chat.listen(), HOLD_TO_TALK_MS);
+  holdTimer = setTimeout(() => {
+    holdTimer = null;
+    chat.listen();
+  }, HOLD_TO_TALK_MS);
   if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
   else avatar.setExpression("happy", 2);
   voice.stop();
-  desktop.focus();
-  chat.show();
 }
 desktop.on("summon", summon);
 desktop.on("summon-release", () => {
   held = 0;
-  clearTimeout(holdTimer);
-  if (chat.listening === "on") chat.finishListening();
+  if (holdTimer) {
+    clearTimeout(holdTimer);
+    holdTimer = null;
+    desktop.focus();
+    chat.show();
+  } else if (chat.listening === "on") chat.finishListening();
 });
 
 // ------------------------------------------------------------------ backend
@@ -208,7 +229,9 @@ function frame(now) {
   }
   hovering = overYuna;
 
-  if (chat.visible) chat.place(brain.x, top + avatar.height * 0.06);
+  if (chat.visible) chat.place(brain.x, top + avatar.height * 0.06, avatar.width / 2);
+  subtitle.update(now);
+  if (subtitle.visible) subtitle.place(brain.x, top + avatar.height * 0.9, avatar.width, avatar.height);
   requestAnimationFrame(frame);
 }
 

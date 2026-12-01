@@ -42,6 +42,62 @@ body {
   cursor: grabbing;
 }
 
+/* ------------------------------------------------------------------ subtitle */
+/* Jawaban Yuna seperti subtitle video: putih tebal, garis tepi hitam, terbaca di latar apa pun */
+#subtitle {
+  --size: 26px;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  text-align: center;
+  font-weight: 800;
+  line-height: 1.28;
+  color: #fffdf6;
+  -webkit-text-stroke: calc(var(--size) * 0.17) #000;
+  paint-order: stroke fill;
+  text-shadow: 0 calc(var(--size) * 0.08) calc(var(--size) * 0.18) rgba(0, 0, 0, 0.55);
+  transition: opacity 0.4s;
+  will-change: transform;
+}
+#subtitle[hidden] {
+  display: none;
+}
+#subtitle.leaving {
+  opacity: 0;
+}
+#subtitle p {
+  margin: 0;
+  text-wrap: balance;
+  overflow-wrap: break-word;
+}
+#subtitle .line {
+  font-size: var(--size);
+}
+#subtitle .note {
+  margin-bottom: 0.2em;
+  font-size: calc(var(--size) * 0.66);
+  font-weight: 500;
+  color: #fff1c7;
+  -webkit-text-stroke-width: calc(var(--size) * 0.12);
+}
+#subtitle .line:empty:not(.thinking),
+#subtitle .note:empty {
+  display: none;
+}
+#subtitle .line.thinking::after {
+  content: "• • •";
+  display: inline-block;
+  letter-spacing: 0.08em;
+  animation: thinking 1.1s ease-in-out infinite;
+}
+@keyframes thinking {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* ------------------------------------------------------------------ gelembung */
 #bubble {
   position: fixed;
@@ -81,6 +137,9 @@ body {
   border-radius: 6px 0 0 0;
   box-shadow: none;
 }
+#bubble.side::after {
+  display: none;
+}
 @keyframes pop {
   from {
     opacity: 0;
@@ -99,14 +158,6 @@ body {
   font-weight: 500;
   color: var(--tosca);
 }
-#bubble[data-mode="peek"] header,
-#bubble[data-mode="peek"] form {
-  display: none;
-}
-#bubble[data-mode="peek"] {
-  cursor: pointer;
-}
-
 button {
   font: inherit;
   color: inherit;
@@ -139,53 +190,16 @@ svg {
   stroke-linejoin: round;
 }
 
-.log {
+.you {
   position: relative;
   z-index: 1; /* di atas ekor */
-  max-height: 260px;
-  overflow-y: auto;
-  padding: 6px 16px 10px;
-  overscroll-behavior: contain;
-}
-#bubble[data-mode="peek"] .log {
-  padding: 14px 18px;
-}
-.you {
-  margin: 0 0 6px;
+  margin: 0;
+  padding: 6px 16px 8px;
+  max-height: 4.6em;
+  overflow: hidden;
   color: var(--muted);
   font-size: 13px;
   white-space: pre-wrap;
-}
-.reply {
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-.reply.error {
-  color: var(--danger);
-}
-.reply code,
-.reply pre {
-  font-family: "Cascadia Code", Consolas, monospace;
-  font-size: 12.5px;
-  background: var(--paper);
-  border-radius: 6px;
-}
-.reply code {
-  padding: 1px 5px;
-}
-.reply pre {
-  margin: 6px 0;
-  padding: 8px 10px;
-  overflow-x: auto;
-  white-space: pre;
-}
-.thinking {
-  color: var(--muted);
-  font-style: italic;
-}
-.thinking::after {
-  content: "…";
-  animation: dots 1.2s steps(3, end) infinite;
 }
 @keyframes dots {
   0% {
@@ -272,6 +286,7 @@ body[data-error]::after {
 
 @media (prefers-reduced-motion: reduce) {
   #bubble,
+  #subtitle .line.thinking::after,
   #bubble[data-listening="on"] .mic {
     animation: none;
   }

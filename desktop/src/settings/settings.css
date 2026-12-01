@@ -168,6 +168,49 @@ output {
   transform: translateX(20px);
 }
 
+.label {
+  font-weight: 500;
+}
+.segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow:
+    inset 2px 2px 5px var(--clay-lo),
+    inset -2px -2px 5px var(--clay-hi);
+}
+.segmented label {
+  position: relative;
+  padding: 7px 12px;
+  border-radius: 999px;
+  text-align: center;
+  cursor: pointer;
+  color: var(--muted);
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.segmented input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.segmented label:has(input:checked) {
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 1px 2px 5px rgba(80, 55, 25, 0.18);
+}
+.segmented label:has(input:focus-visible) {
+  outline: 2px solid var(--tosca);
+  outline-offset: 2px;
+}
+.switch:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
 .slider {
   display: flex;
   align-items: center;
@@ -328,6 +371,7 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   .figure,
   .trail ellipse,
+  .segmented label,
   .switch,
   .switch::after {
     transition: none;

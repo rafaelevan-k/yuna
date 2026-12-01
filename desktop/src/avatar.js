@@ -8,12 +8,17 @@ import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
 
-export const VIEW_W = 260; // ukuran kanvas pada skala 100% (px CSS)
-export const VIEW_H = 420;
+/** Ukuran kanvas pada skala 100% (px CSS) per tampilan: seluruh badan atau setengah badan. */
+export const VIEWS = Object.freeze({
+  full: { w: 260, h: 420 },
+  half: { w: 320, h: 340 },
+});
 export const MIN_SCALE = 0.6;
-export const MAX_SCALE = 1.8;
+export const MAX_SCALE = 2.5;
 const FOV = 22;
 const FOOT_MARGIN = 0.03; // meter ruang di bawah kaki
+const HEAD_MARGIN = 0.06; // meter ruang di atas kepala (setengah badan)
+const WAIST_DROP = 0.06; // setengah badan dipotong sedikit di bawah pinggul (meter)
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const approach = (cur, target, rate, dt) => cur + (target - cur) * Math.min(1, dt * rate);
@@ -23,14 +28,14 @@ export function createAvatar(container) {
   container.appendChild(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  const view = { w: VIEW_W, h: VIEW_H, scale: 1 }; // ukuran kanvas sekarang (ikut skala)
+  const view = { framing: "full", w: VIEWS.full.w, h: VIEWS.full.h, scale: 1 }; // kanvas sekarang
   renderer.setSize(view.w, view.h);
   renderer.setClearColor(0x000000, 0);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const gl = renderer.getContext();
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(FOV, VIEW_W / VIEW_H, 0.05, 30);
+  const camera = new THREE.PerspectiveCamera(FOV, view.w / view.h, 0.05, 30);
   scene.add(new THREE.AmbientLight(0xffffff, 0.95));
   const key = new THREE.DirectionalLight(0xffffff, 2.1);
   key.position.set(1, 2.2, 2);
@@ -47,7 +52,9 @@ export function createAvatar(container) {
   let vrm = null;
   let baseYaw = 0;
   let hipsRestY = 0;
+  let hipsWorldY = 0; // tinggi pinggul di dunia saat pose diam (batas bawah setengah badan)
   let metersPerPx = 0.003;
+  let resized = false; // kanvas baru berubah ukuran: lompatan posisinya bukan gerakan Yuna
   const camBase = new THREE.Vector3();
   const camTarget = new THREE.Vector3();
 
@@ -78,6 +85,8 @@ export function createAvatar(container) {
         baseYaw = vrm.scene.rotation.y;
         if (vrm.lookAt) vrm.lookAt.target = lookTarget;
         hipsRestY = bone("hips").position.y;
+        vrm.scene.updateMatrixWorld(true);
+        hipsWorldY = bone("hips").getWorldPosition(new THREE.Vector3()).y;
         frameCamera();
         resolve();
       },
@@ -93,18 +102,32 @@ export function createAvatar(container) {
     bone(name)?.rotation.set(x, y, z);
   }
 
-  /** Kamera membingkai seluruh badan, kaki tepat di bawah kanvas. */
+  /**
+   * Seluruh badan: kaki tepat di bawah kanvas. Setengah badan: dari kepala sampai sedikit
+   * di bawah pinggul, jadi tepi bawah kanvas memotong badan (seperti VTuber).
+   */
   function frameCamera() {
-    vrm.scene.updateMatrixWorld(true);
+    const offset = rig.position.clone();
+    rig.position.set(0, 0, 0);
+    rig.updateMatrixWorld(true);
     const box = new THREE.Box3().setFromObject(vrm.scene);
-    const height = box.max.y - Math.min(0, box.min.y);
-    const viewH = height * 1.12;
+    let bottom, viewH;
+    if (view.framing === "half") {
+      bottom = hipsWorldY - WAIST_DROP;
+      viewH = box.max.y + HEAD_MARGIN - bottom;
+    } else {
+      viewH = (box.max.y - Math.min(0, box.min.y)) * 1.12;
+      bottom = -FOOT_MARGIN;
+    }
+    rig.position.copy(offset);
     const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
-    const centerY = viewH / 2 - FOOT_MARGIN;
+    const centerY = bottom + viewH / 2;
+    camera.aspect = view.w / view.h;
+    camera.updateProjectionMatrix();
     camBase.set(0, centerY, dist);
     camTarget.set(0, centerY, 0);
-    camera.position.copy(camBase);
-    camera.lookAt(camTarget);
+    camera.position.set(camBase.x + offset.x, camBase.y + offset.y, camBase.z);
+    camera.lookAt(camTarget.x + offset.x, camTarget.y + offset.y, camTarget.z);
     metersPerPx = viewH / view.h;
   }
 
@@ -124,7 +147,9 @@ export function createAvatar(container) {
   function pose(t, dt, c) {
     const a = anim;
     a.walk = approach(a.walk, c.state === "walk" ? 1 : 0, 6, dt);
-    a.drag = approach(a.drag, c.state === "drag" || c.state === "fall" ? 1 : 0, 9, dt);
+    // Setengah badan tidak pernah terangkat dari lantai, jadi tidak menggantung saat digeser
+    const lifted = view.framing === "full" && (c.state === "drag" || c.state === "fall");
+    a.drag = approach(a.drag, lifted ? 1 : 0, 9, dt);
     a.land = c.state === "land" ? 1 : approach(a.land, 0, 5, dt);
     a.waveTimer = Math.max(0, a.waveTimer - dt);
     a.wave = approach(a.wave, a.waveTimer > 0 ? 1 : 0, 7, dt);
@@ -259,14 +284,23 @@ export function createAvatar(container) {
     get height() {
       return view.h;
     },
-    /** Perbesar/perkecil Yuna (1 = ukuran normal). */
-    setScale(scale) {
-      view.scale = clamp(scale, MIN_SCALE, MAX_SCALE);
-      view.w = Math.round(VIEW_W * view.scale);
-      view.h = Math.round(VIEW_H * view.scale);
+    /**
+     * Tampilan ("full" | "half") dan ukuran (1 = normal). maxHeight = tinggi layar yang
+     * tersedia, supaya kanvas tidak lebih tinggi dari layar.
+     */
+    setView({ framing = view.framing, scale = view.scale, maxHeight = Infinity } = {}) {
+      view.framing = framing === "half" ? "half" : "full";
+      const base = VIEWS[view.framing];
+      view.scale = clamp(Math.min(scale, maxHeight / base.h), MIN_SCALE, MAX_SCALE);
+      view.w = Math.round(base.w * view.scale);
+      view.h = Math.round(base.h * view.scale);
       renderer.setSize(view.w, view.h);
       if (vrm) frameCamera(); // metersPerPx ikut ukuran baru
+      resized = true;
       return view.scale;
+    },
+    get framing() {
+      return view.framing;
     },
     get loaded() {
       return vrm !== null;
@@ -282,7 +316,8 @@ export function createAvatar(container) {
      */
     update(t, dt, c) {
       if (!vrm) return;
-      if (c.moved) shiftWorld(c.moved.dx, c.moved.dy);
+      if (c.moved && !resized) shiftWorld(c.moved.dx, c.moved.dy); // rambut & baju tidak tersentak saat ukuran diubah
+      resized = false;
       pose(t, dt, c);
       face(dt, c);
       vrm.update(dt);

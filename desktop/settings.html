@@ -9,12 +9,16 @@
     <main>
       <header class="stage" aria-hidden="true">
         <svg class="scene" viewBox="0 0 480 150">
+          <defs>
+            <clipPath id="above-floor"><rect x="0" y="-60" width="480" height="198" /></clipPath>
+          </defs>
           <g class="trail">
             <ellipse cx="96" cy="128" rx="7" ry="3" />
             <ellipse cx="132" cy="132" rx="7" ry="3" />
             <ellipse cx="168" cy="128" rx="7" ry="3" />
             <ellipse cx="204" cy="132" rx="7" ry="3" />
           </g>
+          <g class="figure-clip">
           <g class="figure">
             <path class="hair" d="M0 -118c-15 0-23 10-23 24 0 18-3 40-9 58 8 3 18 2 22-4l10-62 10 62c4 6 14 7 22 4-6-18-9-40-9-58 0-14-8-24-23-24z" />
             <ellipse class="halo" cx="0" cy="-124" rx="13" ry="3.5" />
@@ -22,6 +26,7 @@
               class="body"
               d="M0 -116c-11 0-18 8-18 19 0 7 2 12 5 16l-9 22c-2 5 1 9 6 9h4l-4 32-8 6c-2 2 0 5 3 5h10l3-11h7l3 11h10c3 0 5-3 3-5l-8-6-4-32h4c5 0 8-4 6-9l-9-22c3-4 5-9 5-16 0-11-7-19-18-19z"
             />
+          </g>
           </g>
           <line class="floor" x1="0" y1="138" x2="480" y2="138" />
         </svg>
@@ -33,10 +38,21 @@
       <section aria-labelledby="h-yuna">
         <h2 id="h-yuna">Yuna di desktop</h2>
 
+        <div class="row column">
+          <div class="text">
+            <span class="label" id="framing-label">Tampilan</span>
+          </div>
+          <div class="segmented" role="radiogroup" aria-labelledby="framing-label">
+            <label><input type="radio" name="framing" value="full" /> Seluruh badan</label>
+            <label><input type="radio" name="framing" value="half" /> Setengah badan</label>
+          </div>
+          <p class="hint" id="framing-hint"></p>
+        </div>
+
         <div class="row">
           <div class="text">
             <label for="roam">Jalan-jalan sendiri</label>
-            <p>Kalau dimatikan, Yuna diam di tempatnya. Kamu tetap bisa menggesernya atau memanggilnya.</p>
+            <p id="roam-hint">Kalau dimatikan, Yuna diam di tempatnya, juga saat dipanggil dengan shortcut. Kamu tetap bisa menggesernya.</p>
           </div>
           <input type="checkbox" id="roam" class="switch" />
         </div>
@@ -48,7 +64,7 @@
           </div>
           <div class="slider">
             <span aria-hidden="true">Kecil</span>
-            <input type="range" id="scale" min="60" max="180" step="5" />
+            <input type="range" id="scale" min="60" max="250" step="5" />
             <span aria-hidden="true">Besar</span>
           </div>
           <button type="button" id="scale-reset" class="link">Kembalikan ke 100%</button>

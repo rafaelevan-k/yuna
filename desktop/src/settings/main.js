@@ -1,6 +1,6 @@
 /**
  * Jendela Pengaturan Yuna Desktop.
- *  - Yuna di desktop: jalan-jalan / diam, ukuran, tampil / sembunyi (langsung berlaku)
+ *  - Yuna di desktop: seluruh / setengah badan, jalan-jalan / diam, ukuran, tampil / sembunyi
  *  - Model AI: penyedia, model, API key (sama dengan web app, lewat backend)
  *  - Sistem: mulai bersama Windows, shortcut, mulai ulang backend, buka web app
  */
@@ -22,17 +22,34 @@ const $ = (id) => document.getElementById(id);
 // ------------------------------------------------------------------ Yuna di desktop
 const stage = document.querySelector(".stage");
 const figure = document.querySelector(".figure");
+const figureClip = document.querySelector(".figure-clip");
+const FRAMING_HINT = {
+  full: "Yuna berdiri utuh di atas taskbar dan bisa jalan-jalan.",
+  half: "Yuna terlihat dari pinggang ke atas di tepi bawah layar, seperti VTuber. Dia tidak jalan-jalan sendiri, tapi masih bisa kamu geser ke samping.",
+};
 const stageNote = document.querySelector(".stage-note");
 let prefs = loadPrefs();
 
 function renderStage() {
-  stage.dataset.roam = String(prefs.roam);
-  figure.setAttribute("transform", `translate(300 145) scale(${(prefs.scale * 0.62).toFixed(3)})`); // muat di panggung sampai 180%
+  const half = prefs.framing === "half";
+  const roams = prefs.roam && !half;
+  stage.dataset.roam = String(roams);
+  // Setengah badan: pinggang (y -59 di gambar) tepat di lantai, bagian bawahnya terpotong
+  const k = prefs.scale * (half ? 0.7 : 0.5);
+  figure.setAttribute("transform", `translate(300 ${half ? 138 + 59 * k : 145}) scale(${k.toFixed(3)})`);
+  figureClip.setAttribute("clip-path", half ? "url(#above-floor)" : "");
   const pct = Math.round(prefs.scale * 100);
   $("scale-value").textContent = `${pct}%`;
-  stageNote.textContent = prefs.roam
-    ? `Yuna berjalan-jalan di atas taskbar, ukuran ${pct}%.`
-    : `Yuna diam di tempatnya, ukuran ${pct}%.`;
+  $("framing-hint").textContent = FRAMING_HINT[prefs.framing];
+  $("roam").disabled = half;
+  $("roam-hint").textContent = half
+    ? "Tidak berlaku untuk tampilan setengah badan."
+    : "Kalau dimatikan, Yuna diam di tempatnya, juga saat dipanggil dengan shortcut. Kamu tetap bisa menggesernya.";
+  stageNote.textContent = half
+    ? `Setengah badan di tepi bawah layar, ukuran ${pct}%.`
+    : roams
+      ? `Yuna berjalan-jalan di atas taskbar, ukuran ${pct}%.`
+      : `Yuna diam di tempatnya, ukuran ${pct}%.`;
 }
 
 function updatePrefs(patch) {
@@ -42,6 +59,10 @@ function updatePrefs(patch) {
 }
 
 $("roam").checked = prefs.roam;
+for (const radio of document.querySelectorAll('input[name="framing"]')) {
+  radio.checked = radio.value === prefs.framing;
+  radio.addEventListener("change", () => updatePrefs({ framing: radio.value }));
+}
 $("scale").value = Math.round(prefs.scale * 100);
 $("roam").addEventListener("change", (e) => updatePrefs({ roam: e.target.checked }));
 $("scale").addEventListener("input", (e) => updatePrefs({ scale: Number(e.target.value) / 100 }));

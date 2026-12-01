@@ -49,6 +49,13 @@ export function createVoice() {
       return playing;
     },
 
+    /** Seberapa jauh suara sudah diputar (0..1), atau null kalau tidak ada suara. */
+    get progress() {
+      if (!audio) return null;
+      const d = audio.duration;
+      return Number.isFinite(d) && d > 0 ? Math.min(1, audio.currentTime / d) : 0;
+    },
+
     /** Putar audio dari URL; selesai (resolve) saat audio habis atau dihentikan. */
     async play(url) {
       stop();

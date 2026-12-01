@@ -23,6 +23,7 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
     width,
     busy: false, // gelembung chat terbuka → tidak jalan-jalan
     roam: true, // false = diam di tempat (diatur dari Pengaturan)
+    grounded: false, // true = setengah badan: hanya bisa digeser ke samping, tidak diangkat
     pace: 1, // 1 = jalan santai, HURRY = bergegas karena dipanggil
     grab: { dx: 0, dy: 0 },
   };
@@ -60,11 +61,12 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
     dragTo(px, py, groundY) {
       if (b.state !== "drag") return;
       b.x = Math.min(Math.max(px + b.grab.dx, 40), b.width - 40);
-      b.y = Math.max(0, groundY - (py + b.grab.dy));
+      b.y = b.grounded ? 0 : Math.max(0, groundY - (py + b.grab.dy));
     },
     release() {
       if (b.state !== "drag") return;
       b.vy = 0;
+      if (b.grounded) return toIdle(2, 5);
       if (b.y > 0) b.state = "fall";
       else {
         b.state = "land";
@@ -72,10 +74,19 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
       }
     },
 
-    /** Jalan-jalan sendiri atau diam di tempat. Dipanggil (shortcut) tetap bisa datang ke kursor. */
+    /** Jalan-jalan sendiri atau diam di tempat. Diam = tidak berjalan sama sekali, juga saat dipanggil. */
     setRoam(roam) {
       b.roam = roam;
-      if (!roam && b.state === "walk" && b.pace === 1) toIdle();
+      if (!roam && b.state === "walk") toIdle();
+    },
+
+    /** Setengah badan: tetap menempel di tepi bawah layar. */
+    setGrounded(grounded) {
+      b.grounded = grounded;
+      if (grounded && b.y > 0) {
+        b.y = 0;
+        if (b.state === "fall" || b.state === "land") toIdle(2, 5);
+      }
     },
 
     setBusy(busy) {
@@ -83,9 +94,12 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
       if (busy && b.state === "walk" && b.pace === 1) toIdle(); // bergegas ke kursor tetap diteruskan
     },
 
-    /** Dipanggil lewat shortcut: bergegas ke posisi x (biasanya kursor). Tidak saat dipegang/jatuh. */
+    /**
+     * Dipanggil lewat shortcut: bergegas ke posisi x (biasanya kursor). Tidak saat dipegang/jatuh,
+     * dan tidak saat diam di tempat (jalan-jalan dimatikan atau setengah badan).
+     */
     comeTo(x) {
-      if (b.state !== "idle" && b.state !== "walk") return false;
+      if (!b.roam || (b.state !== "idle" && b.state !== "walk")) return false;
       const target = Math.min(Math.max(x, 40), Math.max(40, b.width - 40));
       if (Math.abs(target - b.x) < 30) return false;
       b.targetX = target;
