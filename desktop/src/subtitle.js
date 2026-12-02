@@ -98,10 +98,11 @@ export function createSubtitle({ voice }) {
     }
     if (p === null && spoken) return total;
     if (p === null && sawAudio) return -1; // suara dihentikan di tengah jalan
-    // Suara belum datang / tidak mau diputar (mis. autoplay diblokir) → ketik tanpa suara
+    // Suara belum datang / tidak mau diputar (mis. autoplay diblokir) → ketik tanpa suara.
+    // Langsung pindah mode di sini: lewat toTimed() akan memanggil progress() lagi tanpa henti.
     if (now - started > SPEECH_WAIT_MS) {
-      toTimed();
-      return 0;
+      mode = "timed";
+      started = now;
     }
     return 0;
   }
