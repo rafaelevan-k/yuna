@@ -2,6 +2,24 @@
  * Memutar suara Yuna (audio TTS dari backend) sambil menghitung bentuk mulut
  * (viseme aa/ih/ou/ee/oh) dari spektrum suara, untuk lip sync.
  */
+/**
+ * Perkiraan durasi total (detik) dari potongan yang sudah diketahui panjangnya; sisanya
+ * diperkirakan dari panjang teksnya. 0 kalau belum ada yang diketahui.
+ */
+export function estimateDuration(durations, weights) {
+  let known = 0;
+  let knownWeight = 0;
+  let restWeight = 0;
+  durations.forEach((d, i) => {
+    if (d > 0) {
+      known += d;
+      knownWeight += weights[i];
+    } else restWeight += weights[i];
+  });
+  if (!knownWeight) return 0;
+  return known + (restWeight * known) / knownWeight;
+}
+
 export function createVoice() {
   let ctx = null;
   let analyser = null;
@@ -32,16 +50,58 @@ export function createVoice() {
     return n ? sum / n : 0;
   }
 
+  /** Antrean potongan suara yang sedang diputar (satu jawaban bisa terdiri dari beberapa kalimat). */
+  let queue = null;
+
   function stop() {
     playing = false;
     source?.disconnect();
     source = null;
-    if (audio) {
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
-    }
+    const q = queue;
+    queue = null;
     audio = null;
+    if (!q) return;
+    for (const el of q.els) {
+      if (!el) continue;
+      el.pause();
+      el.removeAttribute("src");
+      el.load();
+    }
+    q.cancel?.();
+  }
+
+  /** Elemen audio untuk potongan ke-i (dimuat lebih dulu supaya tidak ada jeda antar kalimat). */
+  function load(q, i) {
+    if (i >= q.urls.length) return null;
+    if (q.els[i]) return q.els[i];
+    const el = new Audio();
+    el.crossOrigin = "anonymous"; // supaya bisa dianalisis (backend mengizinkan origin ini)
+    el.preload = "auto";
+    el.addEventListener("loadedmetadata", () => {
+      if (Number.isFinite(el.duration) && el.duration > 0) q.durations[i] = el.duration;
+    });
+    el.src = q.urls[i];
+    q.els[i] = el;
+    return el;
+  }
+
+  /** Putar satu potongan sampai habis. */
+  function playOne(q, el) {
+    audio = el;
+    source?.disconnect();
+    source = ctx.createMediaElementSource(el);
+    source.connect(analyser);
+    el.addEventListener("playing", () => audio === el && (playing = true));
+    el.addEventListener("waiting", () => audio === el && (playing = false));
+    return new Promise((resolve, reject) => {
+      q.cancel = () => reject(new DOMException("Suara dihentikan.", "AbortError"));
+      el.addEventListener("ended", () => {
+        playing = false;
+        resolve();
+      });
+      el.addEventListener("error", () => reject(new Error("Suara gagal diputar.")));
+      el.play().catch(reject);
+    });
   }
 
   return {
@@ -50,42 +110,46 @@ export function createVoice() {
     },
 
     /**
-     * Posisi suara yang sedang diputar: { time, duration } dalam detik (duration 0 kalau
-     * panjangnya belum diketahui), atau null kalau tidak ada suara.
+     * Posisi suara: { time, duration } dalam detik sejak kalimat pertama, atau null kalau tidak
+     * ada suara. duration = perkiraan panjang seluruh jawaban (0 kalau belum diketahui);
+     * makin tepat setiap kali panjang potongan berikutnya diketahui.
      */
     get clock() {
-      if (!audio) return null;
-      const d = audio.duration;
-      return { time: audio.currentTime, duration: Number.isFinite(d) && d > 0 ? d : 0 };
+      if (!queue) return null;
+      const current = audio?.currentTime ?? 0;
+      return { time: queue.elapsed + current, duration: estimateDuration(queue.durations, queue.weights) };
     },
 
-    /** Putar audio dari URL; selesai (resolve) saat audio habis atau dihentikan. */
-    async play(url) {
+    /**
+     * Putar suara: satu URL, atau beberapa potongan (per kalimat) berurutan. weights = panjang
+     * teks tiap potongan, untuk memperkirakan durasi total sebelum semua potongan siap.
+     * Selesai (resolve) saat potongan terakhir habis; AbortError kalau dihentikan.
+     */
+    async play(urls, weights) {
       stop();
       ensureContext();
       await ctx.resume();
-      const el = new Audio();
-      el.crossOrigin = "anonymous"; // supaya bisa dianalisis (backend mengizinkan origin ini)
-      el.src = url;
-      audio = el;
-      source = ctx.createMediaElementSource(el);
-      source.connect(analyser);
-      el.addEventListener("playing", () => audio === el && (playing = true));
-      el.addEventListener("waiting", () => audio === el && (playing = false));
-      return new Promise((resolve, reject) => {
-        el.addEventListener("ended", () => {
-          if (audio === el) stop();
-          resolve();
-        });
-        el.addEventListener("error", () => {
-          if (audio === el) stop();
-          reject(new Error("Suara gagal diputar."));
-        });
-        el.play().catch((err) => {
-          if (audio === el) stop();
-          reject(err);
-        });
-      });
+      const list = Array.isArray(urls) ? urls : [urls];
+      const q = {
+        urls: list,
+        weights: weights?.length === list.length ? weights : list.map(() => 1),
+        durations: list.map(() => 0),
+        els: [],
+        elapsed: 0,
+        cancel: null,
+      };
+      queue = q;
+      try {
+        for (let i = 0; i < list.length; i++) {
+          const el = load(q, i);
+          load(q, i + 1);
+          await playOne(q, el);
+          q.elapsed += q.durations[i] || el.currentTime;
+          audio = null;
+        }
+      } finally {
+        if (queue === q) stop();
+      }
     },
 
     stop,

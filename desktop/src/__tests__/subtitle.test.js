@@ -62,3 +62,12 @@ describe("subtitle", () => {
     expect(() => sub.speechEnded(false)).not.toThrow();
   });
 });
+
+describe("estimateDuration", () => {
+  it("estimates the rest of the voice from the sentences already loaded", async () => {
+    const { estimateDuration } = await import("../voice.js");
+    expect(estimateDuration([0, 0], [10, 30])).toBe(0);
+    expect(estimateDuration([2, 0], [10, 30])).toBe(8); // 2 detik untuk 10 huruf → 30 huruf ±6 detik
+    expect(estimateDuration([2, 5], [10, 30])).toBe(7);
+  });
+});

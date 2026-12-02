@@ -150,3 +150,58 @@ def test_aivis_unavailable_in_settings(client, monkeypatch):
     monkeypatch.setattr(aivis, "list_voices", lambda timeout=3.0: None)
     engine = client.get("/api/settings").json()["tts_engines"]["aivis"]
     assert engine["available"] is False and engine["voices"] == []
+
+
+# ------------------------------------------------------------------ AivisSpeech per kalimat
+def test_split_japanese_sentences():
+    text = "こんにちは、レブス！今日はいい天気だね。散歩しよう？うん。"
+    assert tts.split_sentences(text, min_chars=6) == ["こんにちは、レブス！", "今日はいい天気だね。", "散歩しよう？うん。"]
+    # kalimat sangat panjang dipotong di 、
+    long = "あ" * 100 + "、" + "い" * 100 + "。"
+    parts = tts.split_sentences(long, max_chars=140)
+    assert "".join(parts) == long and all(len(p) <= 140 for p in parts)
+
+
+def test_aivis_parts_play_sentence_by_sentence(client, fake_aivis, monkeypatch, data_dir):
+    from app.services.tts import translate
+
+    monkeypatch.setattr(
+        translate, "to_japanese", lambda text: fake_aivis["translate"].append(text) or "こんにちは、レブス！元気にしてた？今日はとってもいい天気だね。"
+    )
+    client.post("/api/settings", json={"tts": {"engine": "aivis", "voice": "889"}})
+
+    res = client.post("/api/tts", json={"text": "Halo Revs! Cuacanya bagus ya.", "parts": True}).json()
+    assert res["engine"] == "aivis"
+    assert len(res["audio_urls"]) == 2 and res["audio_url"] == res["audio_urls"][0]
+    assert res["weights"] == [len("こんにちは、レブス！元気にしてた？"), len("今日はとってもいい天気だね。")]
+    for url in res["audio_urls"]:
+        audio = client.get(url)
+        assert audio.status_code == 200 and audio.content == b"RIFF-wav"
+    # dibuat berurutan, per kalimat
+    assert fake_aivis["synth"] == [("こんにちは、レブス！元気にしてた？", "889"), ("今日はとってもいい天気だね。", "889")]
+
+    # Diputar ulang → terjemahan & audio dari cache
+    again = client.post("/api/tts", json={"text": "Halo Revs! Cuacanya bagus ya.", "parts": True}).json()
+    assert again["audio_urls"] == res["audio_urls"]
+    assert [client.get(u).content for u in again["audio_urls"]] == [b"RIFF-wav", b"RIFF-wav"]
+    assert len(fake_aivis["translate"]) == 1 and len(fake_aivis["synth"]) == 2
+    assert not list((data_dir / "tts").glob("*.part"))
+
+
+def test_aivis_part_failure_is_reported(client, fake_aivis, monkeypatch):
+    from app.services.tts import aivis
+
+    def broken(text, voice, output):
+        raise aivis.AivisError("AivisSpeech mati")
+
+    monkeypatch.setattr(aivis, "synthesize", broken)
+    client.post("/api/settings", json={"tts": {"engine": "aivis"}})
+    res = client.post("/api/tts", json={"text": "halo", "parts": True}).json()
+    r = client.get(res["audio_url"])
+    assert r.status_code == 500 and "AivisSpeech mati" in r.json()["detail"]
+
+
+def test_parts_with_edge_is_a_single_part(client, fake_edge):
+    res = client.post("/api/tts", json={"text": "halo", "parts": True}).json()
+    assert res["engine"] == "edge" and res["audio_urls"] == [res["audio_url"]]
+    assert client.get(res["audio_url"]).content == b"ID3-audio--end"

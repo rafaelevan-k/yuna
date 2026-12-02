@@ -85,11 +85,15 @@ class SettingsPatch(BaseModel):
 # ---------------------------------------------------------------- tts
 class TTSRequest(BaseModel):
     text: str = Field(..., min_length=1, max_length=20000)
+    # true = boleh dipecah per kalimat (AivisSpeech), supaya suara mulai tanpa menunggu semuanya
+    parts: bool = False
 
 
 class TTSResponse(BaseModel):
-    audio_url: str
+    audio_url: str  # potongan pertama (atau satu-satunya)
     engine: str | None = None  # engine yang benar-benar dipakai (bisa fallback ke edge)
+    audio_urls: list[str] | None = None  # semua potongan berurutan (kalau parts=true)
+    weights: list[int] | None = None  # panjang teks tiap potongan, untuk memperkirakan durasi
 
 
 # ---------------------------------------------------------------- project (mode coding)

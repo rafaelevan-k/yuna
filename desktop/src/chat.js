@@ -3,7 +3,7 @@
  * diklik); jawaban Yuna selalu tampil sebagai subtitle (subtitle.js) sambil dibacakan (TTS).
  * Bicara lewat shortcut tidak memunculkan gelembung sama sekali.
  */
-import { newSession, speechUrl, streamChat, transcribe } from "./api.js";
+import { newSession, speech, streamChat, transcribe } from "./api.js";
 import { moodOf } from "./text.js";
 
 const ICON = {
@@ -89,7 +89,8 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
   async function speak(text) {
     if (!voiceOn || !text.trim()) return false;
     try {
-      await voice.play(await speechUrl(text));
+      const { urls, weights } = await speech(text);
+      await voice.play(urls, weights);
       return true;
     } catch (err) {
       if (err.name === "AbortError") return "stopped";

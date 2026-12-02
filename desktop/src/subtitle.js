@@ -18,6 +18,7 @@ export function createSubtitle({ voice }) {
   // Baris yang sedang tampil
   let segs = [];
   let timeline = null; // jadwal tiap baris (detik), lihat subtitleTimeline
+  let timelineFor = 0; // perkiraan panjang suara (detik) yang dipakai jadwal sekarang
   let mode = ""; // "" | "timed" | "speech"
   let started = 0; // waktu mulai jadwal (mode timed)
   let audioTime = 0; // posisi suara terakhir (detik), untuk melanjutkan setelah suara selesai
@@ -92,7 +93,11 @@ export function createSubtitle({ voice }) {
     if (mode === "timed") return (now - started) / 1000;
     const c = voice.clock;
     if (c?.duration) {
-      timeline ||= subtitleTimeline(segs, c.duration);
+      // Suara per kalimat: perkiraan panjangnya makin tepat tiap kalimat berikutnya dimuat
+      if (!timeline || Math.abs(c.duration - timelineFor) > timelineFor * 0.05) {
+        timeline = subtitleTimeline(segs, c.duration);
+        timelineFor = c.duration;
+      }
       audioTime = c.time;
       return c.time;
     }

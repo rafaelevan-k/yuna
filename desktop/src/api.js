@@ -82,20 +82,26 @@ export async function streamChat(message, onChunk, signal) {
   }
 }
 
-/** URL audio suara Yuna untuk teks ini (di-stream oleh backend). */
-export async function speechUrl(text) {
+/**
+ * Suara Yuna untuk teks ini: { urls, weights }. Dengan AivisSpeech jawaban dipecah per kalimat
+ * (urls berurutan, weights = panjang teks tiap kalimat) supaya kalimat pertama bisa langsung
+ * diputar sementara sisanya masih dibuat backend.
+ */
+export async function speech(text) {
   let res;
   try {
     res = await fetch(`${API_BASE}/api/tts`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text }),
+      body: JSON.stringify({ text, parts: true }),
     });
   } catch {
     throw new Error(OFFLINE);
   }
   if (!res.ok) throw await errorFrom(res);
-  return `${API_BASE}${(await res.json()).audio_url}`;
+  const data = await res.json();
+  const paths = data.audio_urls ?? [data.audio_url];
+  return { urls: paths.map((p) => `${API_BASE}${p}`), weights: data.weights ?? paths.map(() => 1) };
 }
 
 /** Rekaman suara → teks (Whisper lokal di backend). */
