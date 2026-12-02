@@ -28,7 +28,10 @@ def test_file_intents(uploads, data_dir):
     newer = time.time() + 5  # pastikan catatan.txt jelas paling baru
     os.utime(data_dir / "uploads" / "catatan.txt", (newer, newer))
     assert detect_file_intent("tolong ringkas laporan_keuangan") == FileIntent("file", "laporan_keuangan.pdf")
-    assert detect_file_intent("jelaskan isi file ini") == FileIntent("file", "catatan.txt")  # terbaru
+    # "file ini" = lampiran terbaru DI SESI INI; tanpa lampiran di sesi ini tidak menebak file sesi lain
+    assert detect_file_intent("jelaskan isi file ini") is None
+    assert detect_file_intent("jelaskan isi file ini", ["laporan_keuangan.pdf", "catatan.txt"]) == \
+        FileIntent("file", "catatan.txt")
     assert detect_file_intent("hari ini aku capek banget") is None
 
 

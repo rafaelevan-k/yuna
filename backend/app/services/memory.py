@@ -96,6 +96,17 @@ def get_history(session_id: str, limit: int = 20, after_id: int = 0, with_ids: b
     ]
 
 
+def session_attachments(session_id: str) -> list[str]:
+    """Nama file yang pernah dilampirkan di sesi ini, urut dari yang paling lama ke paling baru dipakai."""
+    with closing(_connect()) as conn:
+        rows = conn.execute(
+            "SELECT attachment FROM session_messages WHERE session_id = ? AND attachment IS NOT NULL "
+            "GROUP BY attachment ORDER BY MAX(id)",
+            (session_id,),
+        ).fetchall()
+    return [r[0] for r in rows]
+
+
 def list_messages(session_id: str, limit: int = 200) -> list[dict[str, str]]:
     """Semua pesan (termasuk yang sudah diringkas) dengan timestamp, untuk UI.
     Hanya pesan user/assistant: data versi lama bisa berisi role lain (mis. tool_pending)."""

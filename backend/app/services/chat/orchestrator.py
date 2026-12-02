@@ -18,7 +18,7 @@ from app.services import memory, screen
 from app.services.chat import compaction, titles
 from app.services.chat.budget import Budget, estimate_tokens, fit_history, output_reserve
 from app.services.chat.context import build_system_prompt, build_turn_context, with_turn_context
-from app.services.chat.intents import detect_file_intent
+from app.services.chat.intents import changes_topic, detect_file_intent, is_followup, is_small_talk
 from app.services.files import file_exists, list_uploaded_files, load_for_prompt
 from app.services.llm import ProviderError, stream_reply
 from app.services.settings_store import SettingsError, get_model_config, get_provider_config, is_auto_compact
@@ -28,7 +28,8 @@ logger = logging.getLogger(__name__)
 
 END_EVENT = "event: end\ndata: [DONE]\n\n"
 
-# File yang sedang dibahas tetap ikut dikirim untuk beberapa pertanyaan lanjutan
+# File yang sedang dibahas boleh ikut dikirim untuk beberapa pesan berikutnya, tapi hanya
+# kalau pesan itu masih membahasnya (lihat intents.is_followup)
 FILE_FOLLOWUP_TURNS = 3
 _active_files: dict[str, dict] = {}
 
@@ -76,21 +77,34 @@ def _release(session_id: str) -> None:
         _busy_sessions.pop(session_id, None)
 
 
-def _requested_file(session_id: str, message: str, attachment: str | None = None) -> tuple[str, list[dict]] | None:
-    """File yang dilampirkan / diminta di pesan ini, atau file yang masih dibahas dari pesan sebelumnya."""
-    intent = None if attachment else detect_file_intent(message)
+def _requested_file(
+    session_id: str, message: str, attachment: str | None = None, session_files: list[str] | None = None
+) -> tuple[str, list[dict]] | None:
+    """Isi file untuk pesan ini: yang dilampirkan / disebut di pesan ini, atau file yang baru saja
+    dibahas di sesi ini KALAU pesan ini memang masih membahasnya (bukan sapaan / topik lain)."""
+    intent = None if attachment else detect_file_intent(message, session_files)
     if attachment:
-        _active_files[session_id] = {"filename": attachment, "remaining": FILE_FOLLOWUP_TURNS}
         name = attachment
     elif intent and intent.kind == "file":
-        _active_files[session_id] = {"filename": intent.filename, "remaining": FILE_FOLLOWUP_TURNS}
         name = intent.filename
     elif (active := _active_files.get(session_id)) and active["remaining"] > 0:
         active["remaining"] -= 1
-        name = active["filename"]
+        if changes_topic(message):
+            _active_files.pop(session_id, None)
+            return None
+        if is_small_talk(message):
+            return None  # "makasih" / "halo" tidak perlu isi file, tapi file masih bisa dibahas lagi
+        loaded = _load(active["filename"])
+        file_text = loaded[0] if not loaded[1] else ""  # gambar: hanya kata penunjuk yang dipakai
+        return loaded if is_followup(message, file_text) else None
     else:
         _active_files.pop(session_id, None)
         return None
+    _active_files[session_id] = {"filename": name, "remaining": FILE_FOLLOWUP_TURNS}
+    return _load(name)
+
+
+def _load(name: str) -> tuple[str, list[dict]]:
     try:
         return load_for_prompt(name)
     except Exception as e:
@@ -176,7 +190,8 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
         return
 
     # 2️⃣ Daftar file
-    intent = None if attachment else detect_file_intent(message)
+    session_files = [f for f in memory.session_attachments(session_id) if file_exists(f)]
+    intent = None if attachment else detect_file_intent(message, session_files)
     if intent and intent.kind == "list":
         files = list_uploaded_files()
         reply = ("File yang sudah diupload:\n" + "\n".join(f"- {f}" for f in files)) if files \
@@ -192,7 +207,7 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
     except SettingsError:
         kind, context_tokens = "openai_compatible", 32_000  # stream_reply akan melaporkan errornya
 
-    file_context, images = _requested_file(session_id, message, attachment) or ("", [])
+    file_context, images = _requested_file(session_id, message, attachment, session_files) or ("", [])
     auto_compact = is_auto_compact()
     summary, summarized_upto = memory.get_summary(session_id) if auto_compact else ("", 0)
     system = build_system_prompt(mode, summary)
@@ -204,7 +219,9 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
         history_cap=get_settings().history_token_budget,
     )
     project_root = memory.get_session_project(session_id) if mode == "coding" else None
-    turn_context = build_turn_context(mode, message, file_context, budget.turn_context_tokens, project_root)
+    turn_context = build_turn_context(
+        mode, message, file_context, budget.turn_context_tokens, project_root, session_files
+    )
     history = fit_history(
         memory.get_history(session_id, limit=get_settings().history_limit, after_id=summarized_upto),
         budget.history_tokens(estimate_tokens(turn_context)),

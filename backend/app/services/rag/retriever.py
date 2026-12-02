@@ -42,16 +42,29 @@ def index_status(root: str | Path | None) -> dict | None:
 
 
 def retrieve(query: str, root: str | Path | None, k: int = 5) -> list[dict]:
-    """[{'path', 'start', 'end', 'text', 'score'}] dari project ini; kosong kalau tidak ada yang relevan."""
+    """[{'path', 'start', 'end', 'text', 'score'}] dari project ini; kosong kalau tidak ada yang relevan.
+
+    Potongan yang bertumpuk (chunk bersebelahan dari file yang sama berbagi OVERLAP_LINES baris)
+    hanya diambil yang skornya tertinggi, supaya kuota konteks tidak habis untuk baris yang sama."""
     data, bm25 = _load(root)
     if not data:
         return []
-    hits = bm25.search(tokenize(query), k=k)
+    hits = bm25.search(tokenize(query), k=k * 3)
     if not hits:
         return []
     top = hits[0][1]
-    return [
-        {**data["chunks"][i], "score": round(score, 2)}
-        for i, score in hits
-        if score >= MIN_SCORE and score >= top * RELATIVE_CUTOFF
-    ]
+    picked: list[dict] = []
+    for i, score in hits:
+        if score < MIN_SCORE or score < top * RELATIVE_CUTOFF:
+            break  # urut menurun: sisanya pasti lebih rendah
+        chunk = data["chunks"][i]
+        if any(_overlaps(chunk, p) for p in picked):
+            continue
+        picked.append({**chunk, "score": round(score, 2)})
+        if len(picked) == k:
+            break
+    return picked
+
+
+def _overlaps(a: dict, b: dict) -> bool:
+    return a["path"] == b["path"] and a["start"] <= b["end"] and b["start"] <= a["end"]
