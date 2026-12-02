@@ -21,7 +21,7 @@ describe("subtitle", () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it("types without voice when the voice never arrives (no endless recursion)", () => {
-    const voice = { progress: null };
+    const voice = { clock: null };
     const sub = createSubtitle({ voice });
     now = 0;
     sub.say("Halo Revs, ini jawaban yang lumayan panjang.", { speech: true });
@@ -32,8 +32,29 @@ describe("subtitle", () => {
     expect(sub.visible).toBe(true);
   });
 
+  it("follows the voice and keeps the last line after the voice ends", () => {
+    const voice = { clock: null };
+    const sub = createSubtitle({ voice });
+    const line = () => sub.el.querySelector(".line").textContent;
+    now = 0;
+    const first = "Satu dua tiga empat lima enam tujuh delapan sembilan sepuluh.";
+    sub.say(`${first} Sebelas dua belas tiga belas empat belas lima belas enam belas.`, { speech: true });
+    voice.clock = { time: 0, duration: 0 }; // suara sedang dimuat
+    sub.update(now);
+    expect(line()).toBe("");
+    voice.clock = { time: 3, duration: 4 };
+    sub.update(now);
+    expect(line()).toBe(first); // baris pertama sudah utuh dan masih tampil untuk dibaca
+    voice.clock = null; // suara selesai
+    sub.speechEnded(true);
+    now = 2000; // detik ke-5 jadwal: suara sudah habis, baris kedua masih diketik
+    sub.update(now);
+    expect(sub.visible).toBe(true);
+    expect(line().startsWith("Sebelas")).toBe(true);
+  });
+
   it("falls back to typing when the voice fails after the wait", () => {
-    const voice = { progress: null };
+    const voice = { clock: null };
     const sub = createSubtitle({ voice });
     now = 0;
     sub.say("Halo Revs.", { speech: true });

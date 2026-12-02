@@ -76,12 +76,34 @@ export function subtitleSegments(text, max = 90) {
 
 const segment = (raw, start) => ({ text: raw.trim(), start: start + raw.length - raw.trimStart().length });
 
-/** Baris subtitle yang sedang tampil saat `n` huruf sudah "diucapkan", dan berapa hurufnya. */
-export function subtitleAt(segments, n) {
-  let i = 0;
-  while (i < segments.length - 1 && n >= segments[i + 1].start) i++;
-  const seg = segments[i];
-  if (!seg) return { index: -1, text: "" };
-  const shown = Math.max(0, Math.min(seg.text.length, Math.floor(n - seg.start)));
-  return { index: i, text: seg.text.slice(0, shown), full: seg.text };
+const READ_CPS = 14; // kecepatan baca (huruf/detik): batas bawah lama tiap baris tampil
+const MIN_LINE_S = 1.5; // baris pendek pun tampil minimal segini (detik)
+const TYPE_SHARE = 0.65; // baris diketik di 65% awal waktunya, sisanya tampil utuh untuk dibaca
+
+/**
+ * Jadwal tiap baris subtitle dalam detik: [{ start, end }]. spoken = lama suara (0 = tanpa
+ * suara). Waktu suara dibagi ke tiap baris sesuai panjangnya, tapi tiap baris dapat minimal
+ * waktu baca, jadi subtitle boleh sedikit tertinggal dari suara yang cepat.
+ */
+export function subtitleTimeline(segments, spoken = 0) {
+  const total = segments.reduce((sum, s) => sum + s.text.length, 0) || 1;
+  let t = 0;
+  return segments.map((s) => {
+    const d = Math.max(MIN_LINE_S, s.text.length / READ_CPS, (s.text.length / total) * spoken);
+    const slot = { start: t, end: t + d };
+    t += d;
+    return slot;
+  });
 }
+
+/** Baris yang tampil pada detik ke-t menurut jadwal; done = semua baris sudah lewat. */
+export function subtitleAtTime(segments, timeline, t) {
+  if (!segments.length) return { index: -1, text: "", done: true };
+  let i = 0;
+  while (i < segments.length - 1 && t >= timeline[i].end) i++;
+  const { start, end } = timeline[i];
+  const seg = segments[i];
+  const typed = Math.min(1, Math.max(0, (t - start) / ((end - start) * TYPE_SHARE)));
+  return { index: i, text: seg.text.slice(0, Math.floor(typed * seg.text.length)), done: t >= timeline.at(-1).end };
+}
+

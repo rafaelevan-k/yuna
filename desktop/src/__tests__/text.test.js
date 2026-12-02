@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatReply, moodOf, plainText, subtitleAt, subtitleSegments } from "../text.js";
+import { formatReply, moodOf, plainText, subtitleAtTime, subtitleSegments, subtitleTimeline } from "../text.js";
 
 describe("moodOf", () => {
   it.each([
@@ -40,10 +40,24 @@ describe("subtitles", () => {
     for (const s of segs) expect(text.slice(s.start, s.start + s.text.length)).toBe(s.text);
   });
 
-  it("types the line that is being spoken", () => {
+  it("follows the voice, but gives every line time to be read", () => {
     const segs = subtitleSegments("Satu dua. Tiga empat.", 12);
-    expect(subtitleAt(segs, 4)).toMatchObject({ index: 0, text: "Satu" });
-    expect(subtitleAt(segs, 12)).toMatchObject({ index: 1, text: "Ti" });
-    expect(subtitleAt(segs, 999)).toMatchObject({ index: 1, text: "Tiga empat." });
+    // suara panjang: waktu dibagi sesuai panjang baris
+    expect(subtitleTimeline(segs, 10)).toEqual([
+      { start: 0, end: 4.5 },
+      { start: 4.5, end: 10 },
+    ]);
+    // suara terlalu cepat: tiap baris tetap dapat waktu baca minimal
+    const fast = subtitleTimeline(segs, 1);
+    expect(fast[0].end - fast[0].start).toBeGreaterThanOrEqual(1.5);
+  });
+
+  it("types a line early, then holds it whole until the next one", () => {
+    const segs = subtitleSegments("Satu dua. Tiga empat.", 12);
+    const tl = subtitleTimeline(segs, 10);
+    expect(subtitleAtTime(segs, tl, 0)).toMatchObject({ index: 0, text: "", done: false });
+    expect(subtitleAtTime(segs, tl, 3.5)).toMatchObject({ index: 0, text: "Satu dua." }); // sudah utuh, masih tampil
+    expect(subtitleAtTime(segs, tl, 4.6)).toMatchObject({ index: 1, done: false });
+    expect(subtitleAtTime(segs, tl, 11)).toMatchObject({ index: 1, text: "Tiga empat.", done: true });
   });
 });

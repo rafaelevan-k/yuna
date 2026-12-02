@@ -49,11 +49,14 @@ export function createVoice() {
       return playing;
     },
 
-    /** Seberapa jauh suara sudah diputar (0..1), atau null kalau tidak ada suara. */
-    get progress() {
+    /**
+     * Posisi suara yang sedang diputar: { time, duration } dalam detik (duration 0 kalau
+     * panjangnya belum diketahui), atau null kalau tidak ada suara.
+     */
+    get clock() {
       if (!audio) return null;
       const d = audio.duration;
-      return Number.isFinite(d) && d > 0 ? Math.min(1, audio.currentTime / d) : 0;
+      return { time: audio.currentTime, duration: Number.isFinite(d) && d > 0 ? d : 0 };
     },
 
     /** Putar audio dari URL; selesai (resolve) saat audio habis atau dihentikan. */
