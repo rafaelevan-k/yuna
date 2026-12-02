@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { VRMLoaderPlugin, VRMUtils } from "@pixiv/three-vrm";
+import { cleanWeights, limbOf, withoutBridges } from "./limbs.js";
 
 /** Ukuran kanvas pada skala 100% (px CSS) per tampilan: seluruh badan atau setengah badan. */
 export const VIEWS = Object.freeze({
@@ -21,6 +22,35 @@ const HEAD_MARGIN = 0.06; // meter ruang di atas kepala (setengah badan)
 const WAIST_DROP = 0.06; // setengah badan dipotong sedikit di bawah pinggul (meter)
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+
+/** Buang segitiga yang menyambung kaki kiri-kanan atau tangan ke badan/rok (lihat limbs.js). */
+function separateLimbs(vrm) {
+  const humanOf = new Map();
+  for (const [name, hb] of Object.entries(vrm.humanoid.humanBones)) if (hb?.node) humanOf.set(hb.node, name);
+  // Tulang tambahan (rok, rambut, lengan baju) ikut tulang humanoid terdekat di atasnya
+  const groupOfBone = (bone) => {
+    for (let o = bone; o; o = o.parent) if (humanOf.has(o)) return limbOf(humanOf.get(o));
+    return null;
+  };
+  vrm.scene.traverse((mesh) => {
+    const geo = mesh.isSkinnedMesh ? mesh.geometry : null;
+    if (!geo?.index) return;
+    const boneGroups = mesh.skeleton.bones.map(groupOfBone);
+    const si = geo.getAttribute("skinIndex");
+    const sw = geo.getAttribute("skinWeight");
+    const groups = new Array(si.count); // kelompok tulang dominan per vertex
+    for (let v = 0; v < si.count; v++) {
+      const w = [0, 1, 2, 3].map((c) => sw.getComponent(v, c));
+      const g = [0, 1, 2, 3].map((c) => boneGroups[si.getComponent(v, c)]);
+      const clean = cleanWeights(w, g);
+      if (clean) clean.forEach((x, c) => sw.setComponent(v, c, x));
+      groups[v] = g[w.indexOf(Math.max(...w))];
+    }
+    sw.needsUpdate = true;
+    const keep = withoutBridges(geo.index.array, groups);
+    if (keep) geo.setIndex(keep);
+  });
+}
 const approach = (cur, target, rate, dt) => cur + (target - cur) * Math.min(1, dt * rate);
 
 export function createAvatar(container) {
@@ -72,10 +102,11 @@ export function createAvatar(container) {
     const loader = new GLTFLoader();
     loader.register((parser) => new VRMLoaderPlugin(parser));
     loader.load(
-      "/Yuna.vrm",
+      "/Yuna_lite.vrm",
       (gltf) => {
         vrm = gltf.userData.vrm;
         VRMUtils.removeUnnecessaryVertices(gltf.scene);
+        separateLimbs(vrm);
         // combineSkeletons sengaja tidak dipakai: pada model dengan banyak tulang dan
         // mesh yang memakai subset tulang berbeda (mis. model dari game), indeks tulang
         // bisa tertukar sehingga rambut ikut terseret tulang kaki saat berjalan.

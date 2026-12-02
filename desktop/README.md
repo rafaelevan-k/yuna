@@ -10,7 +10,7 @@ with lip sync, and shows them as subtitles that type along with her voice.
 
 1. **The Yuna backend set up** once (its virtual environment and packages, see the
    [main README](../README.md)). You don't need to start it yourself: see below.
-2. **The 3D model.** Copy your exported `Yuna.vrm` to `desktop/public/Yuna.vrm`. The file is not
+2. **The 3D model.** Copy your exported model to `desktop/public/Yuna_lite.vrm`. The file is not
    committed to git; replace it whenever the model changes.
 3. **Build tools** (one time): Rust (`rustup`) and the Visual Studio C++ build tools
    (MSVC v143 and the Windows SDK).
