@@ -39,7 +39,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     <form>
       <input name="q" autocomplete="off" placeholder="Ngobrol sama Yuna…" maxlength="8000" />
       <button type="button" data-act="screen" class="icon" title="Lihat layarku" aria-label="Lihat layarku">${ICON.screen}</button>
-      <button type="button" data-act="mic" class="icon mic" title="Bicara (atau tahan Ctrl+Shift+Space)" aria-label="Bicara">${ICON.mic}</button>
+      <button type="button" data-act="mic" class="icon mic" title="Bicara (atau tahan Ctrl+Alt)" aria-label="Bicara">${ICON.mic}</button>
       <button type="submit" class="send" aria-label="Kirim">${ICON.send}</button>
     </form>`;
   const youEl = el.querySelector(".you");
@@ -135,15 +135,15 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
   function setListening(state) {
     listening = state; // "" | "on" (merekam) | "busy" (mengenali suara)
     el.dataset.listening = state;
-    micBtn.title = state === "on" ? "Selesai bicara" : "Bicara (atau tahan Ctrl+Shift+Space)";
+    micBtn.title = state === "on" ? "Selesai bicara" : "Bicara (atau tahan Ctrl+Alt)";
     micBtn.setAttribute("aria-label", state === "on" ? "Selesai bicara" : "Bicara");
     input.placeholder = state === "on" ? "Aku dengerin…" : state === "busy" ? "Bentar, aku cerna dulu…" : "Ngobrol sama Yuna…";
     input.disabled = Boolean(state);
   }
 
-  /** Mulai mendengarkan (tombol mic atau tahan shortcut). */
+  /** Mulai mendengarkan (tombol mic atau tahan shortcut). false = sedang sibuk, tidak mendengarkan. */
   function listen() {
-    if (!recorder || listening || controller) return;
+    if (!recorder || listening || controller) return false;
     voice.stop();
     setListening("on");
     subtitle.note("Aku dengerin…");
@@ -152,6 +152,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
       setListening("");
       sayError(err.message);
     });
+    return true;
   }
 
   /** Selesai bicara: rekaman → teks → dikirim seperti pesan biasa. */
@@ -236,6 +237,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     peek,
     listen,
     finishListening,
+    cancelListening,
     get listening() {
       return listening;
     },

@@ -2,7 +2,7 @@
 
 A 3D version of Yuna that lives on your desktop, built with Tauri v2, three.js and three-vrm.
 She walks along the taskbar, follows your cursor with her head and eyes, and can be picked up
-and dropped. Click her to open a chat bubble and type, or hold Ctrl+Shift+Space and talk. She uses
+and dropped. Click her to open a chat bubble and type, or hold Ctrl+Alt and talk. She uses
 the same backend as the web app (same model, personality and history), reads her answers aloud
 with lip sync, and shows them as subtitles that type along with her voice.
 
@@ -58,7 +58,7 @@ fails to start, Yuna tells you in a subtitle.
 - **Ctrl+Shift+Space** from any app calls her: she hurries over to your cursor and the chat
   opens, ready to type. When she stays in place (wandering off, or half body) she doesn't move;
   only the chat opens.
-- **Hold Ctrl+Shift+Space and talk**, then let go: she writes down what you said and answers. No
+- **Hold Ctrl+Alt and talk**, then let go: she writes down what you said and answers. No
   chat bubble opens and your app keeps focus; you see "Aku dengerin…" while she listens, then
   what she heard. The microphone button in the bubble does the same with a click to start and a
   click to stop.
@@ -86,7 +86,7 @@ fails to start, Yuna tells you in a subtitle.
 
 | File | Role |
 | --- | --- |
-| `src-tauri/src/lib.rs` | A transparent, always-on-top window covering the screen's work area, click-through by default, plus the tray menu and the Ctrl+Shift+Space shortcut |
+| `src-tauri/src/lib.rs` | A transparent, always-on-top window covering the screen's work area, click-through by default, plus the tray menu and the Ctrl+Shift+Space shortcut (hold-to-talk on Ctrl+Alt lives in `talk_key.rs`) |
 | `src-tauri/src/backend.rs` | Starts the backend when it isn't running and stops it on quit |
 | `src/desktop.js` | Reads the cursor position anywhere on screen and decides when the window should catch clicks |
 | `src/brain.js` | Behavior state machine: idle, walk, drag, fall, land |

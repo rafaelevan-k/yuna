@@ -4,9 +4,11 @@
 //!
 //! Juga: backend ikut dinyalakan (lihat backend.rs), AivisSpeech Engine kalau suara Yuna
 //! memakai AivisSpeech (aivis.rs), mulai bersama Windows (opsional),
-//! dan shortcut global Ctrl+Shift+Space untuk memanggil Yuna dari aplikasi mana pun.
+//! shortcut global Ctrl+Shift+Space untuk memanggil Yuna dari aplikasi mana pun,
+//! dan tahan Ctrl+Alt untuk bicara (talk_key.rs).
 mod aivis;
 mod backend;
+mod talk_key;
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -63,7 +65,7 @@ fn set_visible(app: &AppHandle, visible: bool) {
 }
 
 /// Shortcut global: Yuna muncul (kalau disembunyikan), datang ke kursor, dan chat langsung terbuka.
-/// Kalau tombolnya ditahan, frontend mulai mendengarkan sampai dilepas ("summon-release").
+/// Untuk bicara dipakai shortcut terpisah: tahan Ctrl+Alt (talk_key.rs).
 fn summon(app: &AppHandle) {
     set_visible(app, true);
     if let Some(w) = app.get_webview_window("main") {
@@ -155,11 +157,8 @@ pub fn run() {
                     if shortcut != &summon_key {
                         return;
                     }
-                    match event.state() {
-                        ShortcutState::Pressed => summon(app),
-                        ShortcutState::Released => {
-                            let _ = app.emit("summon-release", ());
-                        }
+                    if event.state() == ShortcutState::Pressed {
+                        summon(app);
                     }
                 })
                 .build(),
@@ -179,6 +178,7 @@ pub fn run() {
         .setup(move |app| {
             backend::start(app.handle());
             aivis::watch(app.handle());
+            talk_key::start(app.handle());
 
             let window = app.get_webview_window("main").expect("jendela main tidak ada");
             fit_to_work_area(&window)?;
@@ -196,7 +196,7 @@ pub fn run() {
             let menu = Menu::with_items(app, &[&settings, &quit])?;
             TrayIconBuilder::with_id("yuna")
                 .icon(app.default_window_icon().expect("ikon app").clone())
-                .tooltip("Yuna (Ctrl+Shift+Space)")
+                .tooltip("Yuna (Ctrl+Shift+Space, tahan Ctrl+Alt untuk bicara)")
                 .menu(&menu)
                 .show_menu_on_left_click(false)
                 .on_tray_icon_event(|tray, event| {

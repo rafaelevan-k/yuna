@@ -6,8 +6,8 @@
  *  - kepala & mata mengikuti kursor; melambai saat didekati
  *  - bisa di-drag (menggantung), dilepas → jatuh & mendarat
  *  - klik → gelembung chat; jawaban dibacakan dengan lip sync
- *  - Ctrl+Shift+Space dari mana pun → bergegas ke kursor, chat langsung terbuka;
- *    ditahan → Yuna mendengarkan, dilepas → ucapanmu dikirim
+ *  - Ctrl+Shift+Space dari mana pun → bergegas ke kursor, chat langsung terbuka
+ *  - tahan Ctrl+Alt → Yuna mendengarkan, dilepas → ucapanmu dikirim
  *  - "lihat layarku" → backend mengambil screenshot (Yuna sendiri tidak ikut terekam)
  */
 import "@fontsource/onest/400.css";
@@ -30,11 +30,12 @@ const voice = createVoice();
 const brain = createBrain({ width: innerWidth });
 const desktop = await createDesktop();
 const subtitle = createSubtitle({ voice });
+const recorder = createRecorder();
 const chat = createChat({
   voice,
   avatar,
   subtitle,
-  recorder: createRecorder(),
+  recorder,
   onOpenChange: (open) => brain.setBusy(open),
   onSending: (sending) => desktop.hideFromCapture(sending),
 });
@@ -127,35 +128,61 @@ function onClick() {
 }
 
 // ------------------------------------------------------------------ dipanggil (shortcut global)
-const HOLD_TO_TALK_MS = 300;
-let held = 0; // waktu tombol mulai ditahan (0 = tidak ditahan)
-let holdTimer = null;
+let summonedAt = 0;
 
-/**
- * Ditekan sebentar → gelembung chat untuk mengetik. Ditahan → Yuna mendengarkan tanpa
- * gelembung (fokus tetap di aplikasimu); dilepas → ucapanmu dikirim, jawaban jadi subtitle.
- */
+/** Ctrl+Shift+Space: bergegas ke kursor dan gelembung chat terbuka untuk mengetik. */
 function summon() {
-  // Tombol yang ditahan bisa mengirim "pressed" berulang; abaikan, kecuali "released" ternyata hilang
-  if ((held && performance.now() - held < 60_000) || pointer.down) return;
-  held = performance.now();
-  holdTimer = setTimeout(() => {
-    holdTimer = null;
-    chat.listen();
-  }, HOLD_TO_TALK_MS);
+  // Tombol yang ditahan bisa mengirim "pressed" berulang
+  if (performance.now() - summonedAt < 500 || pointer.down) return;
+  summonedAt = performance.now();
   if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
   else avatar.setExpression("happy", 2);
   voice.stop();
+  desktop.focus();
+  chat.show();
 }
 desktop.on("summon", summon);
-desktop.on("summon-release", () => {
-  held = 0;
-  if (holdTimer) {
-    clearTimeout(holdTimer);
-    holdTimer = null;
-    desktop.focus();
-    chat.show();
+
+// ------------------------------------------------------------------ tahan Ctrl+Alt untuk bicara
+/**
+ * Rekaman dimulai tepat saat Ctrl+Alt ditekan supaya kata pertama ("putar ...") tidak terpotong.
+ * Yuna baru terlihat mendengarkan setelah TALK_CONFIRM_MS: Ctrl+Alt sering jadi awal shortcut lain
+ * (Ctrl+Alt+Del, Ctrl+Alt+T), dan kalau tombol lain ikut ditekan, Rust mengirim "talk-cancel".
+ * Fokus tetap di aplikasimu; jawaban muncul sebagai subtitle.
+ */
+const TALK_CONFIRM_MS = 150;
+let talkTimer = null;
+let talkTake = false; // rekaman ini dimulai oleh Ctrl+Alt (bukan tombol mic)
+
+function stopTalkTimer() {
+  const pending = Boolean(talkTimer);
+  clearTimeout(talkTimer);
+  talkTimer = null;
+  return pending;
+}
+
+desktop.on("talk-start", () => {
+  if (pointer.down || talkTimer) return;
+  talkTake = !chat.listening && !recorder.recording;
+  if (talkTake) recorder.start().catch(() => {}); // error mic dilaporkan oleh chat.listen()
+  talkTimer = setTimeout(() => {
+    talkTimer = null;
+    if (!chat.listen()) {
+      if (talkTake) recorder.cancel(); // Yuna sedang sibuk menjawab
+      return;
+    }
+    if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
+  }, TALK_CONFIRM_MS);
+});
+desktop.on("talk-end", () => {
+  if (stopTalkTimer()) {
+    if (talkTake) recorder.cancel(); // dilepas terlalu cepat: bukan bicara
   } else if (chat.listening === "on") chat.finishListening();
+});
+desktop.on("talk-cancel", () => {
+  if (stopTalkTimer()) {
+    if (talkTake) recorder.cancel();
+  } else if (chat.listening === "on") chat.cancelListening();
 });
 
 // ------------------------------------------------------------------ backend
@@ -169,7 +196,7 @@ function onBackend(status) {
     warmUpSpeech();
     avatar.wave(2);
     avatar.setExpression("happy", 3);
-    chat.peek("Halo Revs! Klik aku atau tekan Ctrl+Shift+Space kalau butuh sesuatu ya ✨", 6000);
+    chat.peek("Halo Revs! Klik aku atau tekan Ctrl+Shift+Space kalau butuh sesuatu, tahan Ctrl+Alt buat ngomong ya ✨", 6000);
     return;
   }
   avatar.setExpression("sad", 6);
