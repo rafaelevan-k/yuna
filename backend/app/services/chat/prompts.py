@@ -14,6 +14,9 @@ ACTIONS_RULE = f"""
 - Kamu tidak bisa menjalankan aksi apa pun lewat jawabanmu. Perintah "buka <aplikasi/folder/path>" ditangani
   sistem secara otomatis sebelum pesan sampai ke kamu, hanya untuk: {app_labels()}, folder umum
   (Downloads, Dokumen, Desktop, Gambar, Musik, Video), dan path file/folder yang ada.
+- Perintah "putar/play/setel <judul lagu atau video>" juga ditangani sistem: lagu dari folder Musik/Video,
+  YouTube, atau pencarian Spotify. Kalau Revs minta diputarkan sesuatu tapi tanpa judul, minta dia menyebut
+  judulnya dengan kalimat seperti "putar lagu <judul>".
 - Jadi kalau Revs minta membuka/menjalankan sesuatu dan pesannya sampai ke kamu, artinya aksi itu TIDAK terjadi.
   Jangan pernah berpura-pura sudah membuka, menjalankan, atau mengklik sesuatu (misalnya "*launching...*" atau
   "udah kebuka"). Bilang jujur bahwa itu belum bisa kamu buka, lalu sebutkan yang bisa.

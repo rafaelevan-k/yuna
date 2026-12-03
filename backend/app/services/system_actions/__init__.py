@@ -1,8 +1,9 @@
-"""Aksi di komputer user: membuka aplikasi (whitelist) dan file/folder yang aman."""
+"""Aksi di komputer user: membuka aplikasi (whitelist), file/folder yang aman, dan memutar lagu/video."""
 import os
 import re
 
 from app.services.system_actions.apps import open_app
+from app.services.system_actions.media import extract_play_request, media_from_open_target, play
 from app.services.system_actions.permissions import TargetKind, classify_target
 
 _OPEN_COMMAND = re.compile(
@@ -67,6 +68,8 @@ def handle_open_command(message: str) -> str | None:
     raw = _command_target(message)
     if not raw:
         return None
+    if media := media_from_open_target(raw):  # "buka lagu ...", "buka video ..."
+        return play(media)
     target = _strip_words(raw)
     kind, _ = classify_target(target)
     # Path yang memang diakhiri kata seperti "ya" ("D:\Arsip ya") tetap dicoba apa adanya
@@ -75,4 +78,15 @@ def handle_open_command(message: str) -> str | None:
     return open_target(target)
 
 
-__all__ = ["extract_open_target", "handle_open_command", "open_target", "classify_target", "TargetKind"]
+def handle_play_command(message: str) -> str | None:
+    """'putar lagu X', 'play X di youtube', 'setelin video X dong' → putar. Selain itu None."""
+    req = extract_play_request(message)
+    return play(req) if req else None
+
+
+def handle_command(message: str) -> str | None:
+    """Perintah yang dijalankan sistem tanpa model: buka sesuatu, atau putar lagu/video."""
+    return handle_open_command(message) or handle_play_command(message)
+
+
+__all__ = ["extract_open_target", "handle_command", "handle_open_command", "handle_play_command", "open_target", "classify_target", "TargetKind"]

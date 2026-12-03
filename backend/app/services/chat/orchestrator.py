@@ -22,7 +22,7 @@ from app.services.chat.intents import changes_topic, detect_file_intent, is_foll
 from app.services.files import file_exists, list_uploaded_files, load_for_prompt
 from app.services.llm import ProviderError, stream_reply
 from app.services.settings_store import SettingsError, get_model_config, get_provider_config, is_auto_compact
-from app.services.system_actions import handle_open_command
+from app.services.system_actions import handle_command
 
 logger = logging.getLogger(__name__)
 
@@ -183,8 +183,8 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
             return
         yield sse(json.dumps({"attachment": attachment}), event="attachment")
 
-    # 1️⃣ Perintah buka app / path (pesan dengan lampiran selalu membahas file-nya)
-    result = None if attachment else handle_open_command(message)
+    # 1️⃣ Perintah buka app / path / putar lagu (pesan dengan lampiran selalu membahas file-nya)
+    result = None if attachment else handle_command(message)
     if result is not None:
         yield from _direct_reply(session_id, mode, message, result)
         return
