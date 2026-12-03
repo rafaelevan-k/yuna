@@ -33,6 +33,12 @@ _PLAY_COMMAND = re.compile(
     r"(putar|putarin|putarkan|puter|puterin|play|mainkan|mainin|setel|setelin|stel|stelin)\s+(.+)$",
     flags=re.IGNORECASE | re.DOTALL,
 )
+# Suku kata pertama kadang terpotong rekaman ("putar lagu" → "tar lagu", "setel lagu" → "tel lagu"):
+# masih dianggap perintah, asal langsung diikuti "lagu/musik/video" supaya tidak salah tangkap
+_CLIPPED_PLAY = re.compile(
+    r"^\s*(?:tar|ter|tal|tel|tell|stel|tarin|terin|telin)\s+((?:lagu|musik|video|mv)\b.+)$",
+    flags=re.IGNORECASE | re.DOTALL,
+)
 # "buka lagu ...", "buka video ..." juga berarti memutar
 _OPEN_MEDIA = re.compile(r"^(lagu|musik|music|video|mv|klip|film)\b\s*(.*)$", flags=re.IGNORECASE | re.DOTALL)
 
@@ -111,7 +117,10 @@ def extract_play_request(message: str) -> PlayRequest | None:
     if "?" in message:
         return None
     match = _PLAY_COMMAND.match(message.strip())
-    return parse_play(match.group(2)) if match else None
+    if match:
+        return parse_play(match.group(2))
+    clipped = _CLIPPED_PLAY.match(message.strip())
+    return parse_play(clipped.group(1)) if clipped else None
 
 
 def media_from_open_target(target: str) -> PlayRequest | None:
@@ -187,17 +196,82 @@ def _play_local(path: Path) -> str | None:
     return f"Aku putar {path.name} dari folder kamu, Revs."
 
 
+def _relevant(query: str, found: str) -> bool:
+    """Hasil pencarian memang lagu yang diminta: sebagian besar kata judulnya ada."""
+    wanted = _norm(query)
+    have = set(_norm(found))
+    return bool(wanted) and sum(w in have for w in wanted) / len(wanted) >= 0.6
+
+
+_SPOTIFY_TRACK = re.compile(r"open\.spotify\.com/(?:intl-[a-z-]+/)?track/([A-Za-z0-9]{22})")
+_SPOTIFY_TITLE = re.compile(
+    r"^(.+?) - (?:song and lyrics|song, lyrics, and music video|lagu dan lirik) (?:by|oleh) (.+?)(?: \| Spotify)?$",
+    flags=re.IGNORECASE,
+)
+
+
+def spotify_track(query: str) -> tuple[str, str] | None:
+    """(track_id, "Judul - Penyanyi") lagu teratas di Spotify, dicari lewat web (tanpa login API)."""
+    try:
+        from ddgs import DDGS
+
+        with DDGS(timeout=8) as ddgs:
+            results = list(ddgs.text(f"{query} site:open.spotify.com/track", max_results=5))
+    except Exception as e:
+        logger.warning("Pencarian Spotify gagal: %s", e)
+        return None
+    for r in results:
+        track = _SPOTIFY_TRACK.search(r.get("href") or "")
+        title = (r.get("title") or "").strip()
+        if not track or not _relevant(query, title):
+            continue
+        m = _SPOTIFY_TITLE.match(title)
+        return track.group(1), f"{m.group(1)} - {m.group(2)}" if m else title.removesuffix(" | Spotify")
+    return None
+
+
+def apple_song(query: str) -> tuple[str, str] | None:
+    """(link lagu untuk aplikasi Apple Music, "Judul - Penyanyi") lewat iTunes Search API (publik)."""
+    try:
+        res = httpx.get("https://itunes.apple.com/search",
+                        params={"term": query, "entity": "song", "limit": 5, "country": "id"}, timeout=8)
+        res.raise_for_status()
+        results = res.json().get("results", [])
+    except (httpx.HTTPError, ValueError) as e:
+        logger.warning("Pencarian Apple Music gagal: %s", e)
+        return None
+    for r in results:
+        name = f"{r.get('trackName', '')} - {r.get('artistName', '')}"
+        url = r.get("trackViewUrl") or ""
+        if url.startswith("https://music.apple.com/") and _relevant(query, name):
+            url = re.sub(r"[?&]uo=\d+", "", url)
+            return "musics://" + url.removeprefix("https://"), name
+    return None
+
+
 def _play_in_app(req: PlayRequest) -> str:
+    """
+    Spotify: lagu yang paling cocok langsung diputar (link spotify:track: memutar otomatis).
+    Apple Music: aplikasinya dibuka di halaman lagu itu; play-nya masih diklik Revs.
+    Kalau lagunya tidak ketemu, aplikasinya dibuka di halaman pencarian.
+    """
     label, scheme, search_url, _ = MUSIC_APPS[req.source]
     if not _uri_registered(scheme):
         return f"{label} belum terpasang di PC ini, Revs. Mau aku putarin dari YouTube aja?"
+    what = "videonya" if req.video else "lagunya"
     try:
+        if req.source == "spotify" and (track := spotify_track(req.query)):
+            _open(f"spotify:track:{track[0]}")
+            return f"Aku putar \"{track[1]}\" di Spotify, Revs."
+        if req.source == "applemusic" and (song := apple_song(req.query)):
+            _open(song[0])
+            return (f"Apple Music udah aku buka di lagu \"{song[1]}\". "
+                    "Tinggal klik play ya, Apple Music belum bisa aku putar otomatis.")
         _open(search_url(req.query))
     except OSError as e:
         return f"Gagal membuka {label}: {e}"
-    what = "videonya" if req.video else "lagunya"
-    return (f"{label} udah aku buka di pencarian \"{req.query}\". "
-            f"Klik {what} yang kamu mau ya, aku belum bisa menekan play di {label}.")
+    return (f"Aku nggak nemu lagunya persis, jadi {label} aku buka di pencarian \"{req.query}\". "
+            f"Klik {what} yang kamu mau ya.")
 
 
 def play_options(req: PlayRequest) -> list[Option]:

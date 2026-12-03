@@ -4,6 +4,8 @@ from app.services import system_actions
 from app.services.system_actions import media
 from app.services.system_actions.media import PlayRequest, extract_play_request
 
+REAL_SPOTIFY_TRACK = media.spotify_track  # sebelum conftest menggantinya dengan stub
+
 
 @pytest.fixture
 def opened(monkeypatch):
@@ -129,7 +131,7 @@ def test_asks_where_to_play_when_no_app_named(music_apps):
 
     reply = system_actions.handle_command("apple music aja", "s1")
     assert music_apps == ["musics://music.apple.com/search?term=Bohemian%20Rhapsody"]
-    assert "Apple Music udah aku buka" in reply and "Klik lagunya" in reply
+    assert "Apple Music aku buka di pencarian" in reply and "Klik lagunya" in reply
 
 
 @pytest.mark.parametrize("answer, opened_url", [
@@ -165,3 +167,53 @@ def test_cancel_where_to_play(music_apps):
 def test_parse_apple_music_source():
     assert extract_play_request("play Idol di apple music ya") == PlayRequest("Idol", False, "applemusic")
     assert extract_play_request("putar lagu Idol lewat itunes") == PlayRequest("Idol", False, "applemusic")
+
+
+# ---------------------------------------------------------------- lagu persis di Spotify / Apple Music
+def test_spotify_plays_the_exact_track(music_apps, monkeypatch):
+    monkeypatch.setattr(media, "spotify_track", lambda q: ("5Told0PzDeSU8ebqqWcheA", "Risk It All - Bruno Mars"))
+    reply = system_actions.handle_command("putar lagu Risk It All di spotify", "s1")
+    assert music_apps == ["spotify:track:5Told0PzDeSU8ebqqWcheA"]
+    assert reply == 'Aku putar "Risk It All - Bruno Mars" di Spotify, Revs.'
+
+
+def test_apple_music_opens_the_song_page(music_apps, monkeypatch):
+    link = "musics://music.apple.com/id/album/risk-it-all/1866732792?i=1866732797"
+    monkeypatch.setattr(media, "apple_song", lambda q: (link, "Risk It All - Bruno Mars"))
+    reply = system_actions.handle_command("putar lagu Risk It All di apple music", "s1")
+    assert music_apps == [link]
+    assert '"Risk It All - Bruno Mars"' in reply and "klik play" in reply  # jujur: belum otomatis
+
+
+def test_spotify_search_result_parsing(monkeypatch):
+    results = [
+        {"title": "Shape of You - song and lyrics by Ed Sheeran | Spotify", "href": "https://open.spotify.com/track/7qiZfU4dY1lWllzX7mPBI3"},
+    ]
+    unrelated = [{"title": "Lagu Lain - song and lyrics by Siapa | Spotify", "href": "https://open.spotify.com/track/0000000000000000000000"}]
+
+    class FakeDDGS:
+        def __init__(self, data): self.data = data
+        def __call__(self, timeout=None): return self
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def text(self, q, max_results=5): return self.data
+
+    import ddgs
+
+    monkeypatch.setattr(ddgs, "DDGS", FakeDDGS(results))
+    assert REAL_SPOTIFY_TRACK("shape of you") == ("7qiZfU4dY1lWllzX7mPBI3", "Shape of You - Ed Sheeran")
+    monkeypatch.setattr(ddgs, "DDGS", FakeDDGS(unrelated))
+    assert REAL_SPOTIFY_TRACK("shape of you") is None  # hasil yang tidak nyambung tidak dipakai
+
+
+@pytest.mark.parametrize("text, query", [
+    ("Tar lagu Risk It All by Bruno Mars.", "Risk It All by Bruno Mars"),
+    ("Tel lagu Risk It All", "Risk It All"),
+])
+def test_clipped_play_verb_still_works(text, query):
+    assert extract_play_request(text).query == query
+
+
+@pytest.mark.parametrize("text", ["Tar dulu ya", "Tel aku nanti", "tarik napas"])
+def test_clipped_verb_needs_lagu(text):
+    assert extract_play_request(text) is None

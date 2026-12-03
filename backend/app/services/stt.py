@@ -18,10 +18,14 @@ logger = logging.getLogger(__name__)
 MAX_AUDIO_BYTES = 15 * 1024 * 1024  # ~ beberapa menit audio webm/opus
 
 # Kata yang sering dipakai Revs: diberikan ke Whisper sebagai contoh konteks supaya
-# nama dan perintah ini lebih sering dikenali dengan ejaan yang benar.
+# nama dan perintah ini lebih sering dikenali dengan ejaan yang benar. Judul lagu berbahasa
+# Inggris sengaja ikut dicontohkan supaya judul asing tetap ditulis dalam bahasa Inggris
+# ("Risk It All", bukan "Rizkytol"), walaupun bahasa utamanya Indonesia.
 VOCABULARY_PROMPT = (
     "Yuna, tolong bukain notepad dong. Revs lagi ngoding pakai VS Code. "
     "Yuna, lihat layarku, ini error apa? Buka folder Downloads. "
+    "Putar lagu Shape of You di Spotify. Setel lagu Die With A Smile by Bruno Mars. "
+    "Puterin lagu Hati-Hati di Jalan di YouTube. Play Blinding Lights di Apple Music. "
     "Oke Revs, aku dengerin kok."
 )
 

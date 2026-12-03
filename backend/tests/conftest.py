@@ -54,6 +54,9 @@ def data_dir(tmp_path, monkeypatch):
     from app.services.system_actions import media
 
     monkeypatch.setattr(media, "_uri_registered", lambda scheme: False)
+    # Jangan mencari lagu sungguhan di internet
+    monkeypatch.setattr(media, "spotify_track", lambda query: None)
+    monkeypatch.setattr(media, "apple_song", lambda query: None)
     yield tmp_path / "data"
     get_settings.cache_clear()
 
