@@ -6,8 +6,9 @@ file di folder Musik (kalau ada yang cocok), Spotify / Apple Music (kalau terpas
 Video selalu dari YouTube. Kalau pilihannya cuma satu, langsung diputar.
 
 - File lokal → dibuka dengan pemutar bawaan.
-- Spotify / Apple Music → aplikasinya dibuka di halaman pencarian lagu itu. Keduanya tidak bisa
-  langsung memutar dari luar tanpa login API, jadi Yuna bilang jujur lagunya harus diklik dulu.
+- Spotify → lagu yang paling cocok langsung diputar lewat link spotify:track:.
+- Apple Music → halaman lagunya dibuka, lalu play ditekan lewat UI Automation (apple_music.py).
+- Kalau lagunya tidak ketemu, aplikasinya dibuka di halaman pencarian dan Revs yang mengklik.
 - YouTube → video teratas hasil pencarian dibuka di browser dan langsung main. Kalau YouTube
   tidak bisa dihubungi, halaman hasil pencariannya yang dibuka.
 """
@@ -22,6 +23,7 @@ from urllib.parse import quote, quote_plus
 
 import httpx
 
+from app.services.system_actions import apple_music
 from app.services.system_actions.apps import _uri_registered
 from app.services.system_actions.choice import Option
 from app.services.system_actions.folders import known_folder
@@ -230,8 +232,8 @@ def spotify_track(query: str) -> tuple[str, str] | None:
     return None
 
 
-def apple_song(query: str) -> tuple[str, str] | None:
-    """(link lagu untuk aplikasi Apple Music, "Judul - Penyanyi") lewat iTunes Search API (publik)."""
+def apple_song(query: str) -> tuple[str, str, str] | None:
+    """(link lagu untuk aplikasi Apple Music, "Judul - Penyanyi", "Judul") lewat iTunes Search API (publik)."""
     try:
         res = httpx.get("https://itunes.apple.com/search",
                         params={"term": query, "entity": "song", "limit": 5, "country": "id"}, timeout=8)
@@ -245,14 +247,15 @@ def apple_song(query: str) -> tuple[str, str] | None:
         url = r.get("trackViewUrl") or ""
         if url.startswith("https://music.apple.com/") and _relevant(query, name):
             url = re.sub(r"[?&]uo=\d+", "", url)
-            return "musics://" + url.removeprefix("https://"), name
+            return "musics://" + url.removeprefix("https://"), name, r.get("trackName", "")
     return None
 
 
 def _play_in_app(req: PlayRequest) -> str:
     """
     Spotify: lagu yang paling cocok langsung diputar (link spotify:track: memutar otomatis).
-    Apple Music: aplikasinya dibuka di halaman lagu itu; play-nya masih diklik Revs.
+    Apple Music: halaman lagunya dibuka (link-nya tidak memutar otomatis), lalu tombol
+    'Play "<judul>"' ditekan lewat UI Automation. Kalau gagal, Revs tinggal klik play.
     Kalau lagunya tidak ketemu, aplikasinya dibuka di halaman pencarian.
     """
     label, scheme, search_url, _ = MUSIC_APPS[req.source]
@@ -265,8 +268,10 @@ def _play_in_app(req: PlayRequest) -> str:
             return f"Aku putar \"{track[1]}\" di Spotify, Revs."
         if req.source == "applemusic" and (song := apple_song(req.query)):
             _open(song[0])
-            return (f"Apple Music udah aku buka di lagu \"{song[1]}\". "
-                    "Tinggal klik play ya, Apple Music belum bisa aku putar otomatis.")
+            if apple_music.play_track(song[2]):
+                return f"Aku putar \"{song[1]}\" di Apple Music, Revs."
+            return (f"Apple Music udah aku buka di lagu \"{song[1]}\", "
+                    "tapi play-nya belum berhasil aku tekan. Tinggal klik play ya.")
         _open(search_url(req.query))
     except OSError as e:
         return f"Gagal membuka {label}: {e}"

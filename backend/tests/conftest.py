@@ -57,6 +57,8 @@ def data_dir(tmp_path, monkeypatch):
     # Jangan mencari lagu sungguhan di internet
     monkeypatch.setattr(media, "spotify_track", lambda query: None)
     monkeypatch.setattr(media, "apple_song", lambda query: None)
+    # Jangan menekan tombol di aplikasi Apple Music sungguhan
+    monkeypatch.setattr(media.apple_music, "play_track", lambda title: False)
     yield tmp_path / "data"
     get_settings.cache_clear()
 

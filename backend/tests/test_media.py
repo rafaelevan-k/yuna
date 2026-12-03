@@ -177,12 +177,24 @@ def test_spotify_plays_the_exact_track(music_apps, monkeypatch):
     assert reply == 'Aku putar "Risk It All - Bruno Mars" di Spotify, Revs.'
 
 
-def test_apple_music_opens_the_song_page(music_apps, monkeypatch):
-    link = "musics://music.apple.com/id/album/risk-it-all/1866732792?i=1866732797"
-    monkeypatch.setattr(media, "apple_song", lambda q: (link, "Risk It All - Bruno Mars"))
+APPLE_LINK = "musics://music.apple.com/id/album/risk-it-all/1866732792?i=1866732797"
+
+
+def test_apple_music_plays_the_song(music_apps, monkeypatch):
+    monkeypatch.setattr(media, "apple_song", lambda q: (APPLE_LINK, "Risk It All - Bruno Mars", "Risk It All"))
+    pressed = []
+    monkeypatch.setattr(media.apple_music, "play_track", lambda title: pressed.append(title) or True)
     reply = system_actions.handle_command("putar lagu Risk It All di apple music", "s1")
-    assert music_apps == [link]
-    assert '"Risk It All - Bruno Mars"' in reply and "klik play" in reply  # jujur: belum otomatis
+    assert music_apps == [APPLE_LINK]
+    assert pressed == ["Risk It All"]  # baris lagu dicari pakai judulnya saja, tanpa nama penyanyi
+    assert reply == 'Aku putar "Risk It All - Bruno Mars" di Apple Music, Revs.'
+
+
+def test_apple_music_falls_back_to_clicking_play(music_apps, monkeypatch):
+    monkeypatch.setattr(media, "apple_song", lambda q: (APPLE_LINK, "Risk It All - Bruno Mars", "Risk It All"))
+    reply = system_actions.handle_command("putar lagu Risk It All di apple music", "s1")
+    assert music_apps == [APPLE_LINK]
+    assert '"Risk It All - Bruno Mars"' in reply and "klik play" in reply  # jujur kalau gagal menekan play
 
 
 def test_spotify_search_result_parsing(monkeypatch):
