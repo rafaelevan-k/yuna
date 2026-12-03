@@ -1,7 +1,10 @@
 """
-Aplikasi yang boleh dibuka dari chat (whitelist) dan cara menemukannya di PC.
+Membuka aplikasi dari chat.
 
-Setiap aplikasi punya beberapa nama panggilan ("vs code", "visual studio code")
+1. Daftar di bawah: nama panggilan populer ("wa", "kalkulator", "code") dan cara membukanya.
+2. Selain itu: aplikasi apa pun yang terpasang di Start Menu (lihat installed.py).
+
+Setiap aplikasi di daftar punya beberapa nama panggilan ("vs code", "visual studio code")
 dan beberapa cara dibuka: nama program (dicari di PATH / App Paths Windows)
 atau protokol URI ("whatsapp:") untuk aplikasi dari Microsoft Store.
 Sebelum bilang "sudah dibuka", aplikasinya dipastikan ada dulu.
@@ -11,6 +14,8 @@ import platform
 import shutil
 import subprocess
 from dataclasses import dataclass
+
+from app.services.system_actions.installed import find_installed, launch_installed
 
 
 @dataclass(frozen=True)
@@ -114,14 +119,28 @@ def _launch(target: str) -> None:
         subprocess.Popen([target])
 
 
+def _open_installed(name: str, label: str | None = None) -> str | None:
+    """Buka lewat daftar Start Menu. None kalau tidak ada aplikasi yang cocok."""
+    app = find_installed(name)
+    if app is None:
+        return None
+    try:
+        launch_installed(app)
+    except OSError as e:
+        return f"Gagal membuka {label or app.name}: {e}"
+    return f"{app.name} sudah aku buka, Revs."
+
+
 def open_app(key: str) -> str:
+    name = key
     key = find_app(key) or key
     if key not in APPS:
-        return f"Aku tidak diizinkan membuka aplikasi '{key}'. Yang bisa aku buka: {app_labels()}."
+        return _open_installed(name) or f"Aku nggak menemukan aplikasi '{name}' di PC ini, Revs."
     app = APPS[key]
     target = resolve(key)
     if not target:
-        return f"Aku nggak menemukan {app.label} di PC ini, Revs. Sepertinya belum terpasang."
+        # Mis. aplikasi Store yang tidak terdaftar di App Paths: cari di Start Menu
+        return _open_installed(app.label, app.label) or             f"Aku nggak menemukan {app.label} di PC ini, Revs. Sepertinya belum terpasang."
     try:
         _launch(target)
     except OSError as e:

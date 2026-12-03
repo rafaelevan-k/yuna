@@ -42,6 +42,18 @@ def data_dir(tmp_path, monkeypatch):
 
     monkeypatch.setattr(aivis, "list_voices", lambda timeout=3.0: None)
     monkeypatch.setattr(aivis, "is_running", lambda: False)
+    # Jangan membaca daftar aplikasi asli di PC (lambat dan beda di tiap komputer)
+    from app.services.system_actions import installed
+
+    monkeypatch.setattr(installed, "_read_start_apps", lambda: [])
+    monkeypatch.setattr(installed, "_cache", None)
+    from app.services.system_actions import choice
+
+    choice._pending.clear()
+    # Anggap Spotify / Apple Music tidak terpasang, kecuali test-nya mengatur sendiri
+    from app.services.system_actions import media
+
+    monkeypatch.setattr(media, "_uri_registered", lambda scheme: False)
     yield tmp_path / "data"
     get_settings.cache_clear()
 

@@ -2,9 +2,12 @@
 import os
 import re
 
-from app.services.system_actions.apps import open_app
-from app.services.system_actions.media import extract_play_request, media_from_open_target, play
-from app.services.system_actions.permissions import TargetKind, classify_target
+from app.services.system_actions import choice
+from app.services.system_actions.apps import find_app, open_app
+from app.services.system_actions.folders import known_folder
+from app.services.system_actions.installed import match_installed
+from app.services.system_actions.media import PlayRequest, extract_play_request, media_from_open_target, play, play_options
+from app.services.system_actions.permissions import TargetKind, classify_target, is_app_name
 
 _OPEN_COMMAND = re.compile(
     r"^\s*(?:(?:hai|hei|hey|halo|yuna|tolong|coba|bisa|bisakah|please|pls|plis|minta|aku|mau|ingin|pengen|pengin)[\s,]+)*"
@@ -64,13 +67,18 @@ def open_target(target: str) -> str | None:
         return f"Gagal membuka: {e}"
 
 
-def handle_open_command(message: str) -> str | None:
+def handle_open_command(message: str, session_id: str | None = None) -> str | None:
     raw = _command_target(message)
     if not raw:
         return None
     if media := media_from_open_target(raw):  # "buka lagu ...", "buka video ..."
-        return play(media)
+        return play_or_ask(media, session_id)
     target = _strip_words(raw)
+    # "buka visual studio": beberapa aplikasi sama cocoknya → tanya dulu, jangan menebak
+    if is_app_name(target) and not find_app(target) and not known_folder(target):
+        options = match_installed(target)
+        if len(options) > 1:
+            return choice.ask(session_id, choice.app_options(options))
     kind, _ = classify_target(target)
     # Path yang memang diakhiri kata seperti "ya" ("D:\Arsip ya") tetap dicoba apa adanya
     if kind is TargetKind.DENIED and target != raw.rstrip("?.!") and classify_target(raw)[0] is TargetKind.PATH:
@@ -78,15 +86,30 @@ def handle_open_command(message: str) -> str | None:
     return open_target(target)
 
 
-def handle_play_command(message: str) -> str | None:
-    """'putar lagu X', 'play X di youtube', 'setelin video X dong' → putar. Selain itu None."""
+def play_or_ask(req: PlayRequest, session_id: str | None = None) -> str:
+    """Tempat memutarnya belum disebut dan ada beberapa pilihan → tanya dulu; selain itu langsung putar."""
+    options = play_options(req)
+    if options:
+        return choice.ask(session_id, options, f"Mau aku putar \"{req.query}\" di mana, Revs?",
+                          "Oke, nggak jadi aku putar.")
+    return play(req)
+
+
+def handle_play_command(message: str, session_id: str | None = None) -> str | None:
+    """'putar lagu X', 'play X di youtube', 'setelin video X dong' → putar (atau tanya di mana). Selain itu None."""
     req = extract_play_request(message)
-    return play(req) if req else None
+    return play_or_ask(req, session_id) if req else None
 
 
-def handle_command(message: str) -> str | None:
-    """Perintah yang dijalankan sistem tanpa model: buka sesuatu, atau putar lagu/video."""
-    return handle_open_command(message) or handle_play_command(message)
+def handle_command(message: str, session_id: str | None = None) -> str | None:
+    """
+    Perintah yang dijalankan sistem tanpa model: jawaban untuk "yang mana?", buka sesuatu,
+    atau putar lagu/video. None = bukan perintah, lanjut ke model.
+    """
+    reply = choice.answer_pending(session_id, message)
+    if reply is not None:
+        return reply
+    return handle_open_command(message, session_id) or handle_play_command(message, session_id)
 
 
 __all__ = ["extract_open_target", "handle_command", "handle_open_command", "handle_play_command", "open_target", "classify_target", "TargetKind"]

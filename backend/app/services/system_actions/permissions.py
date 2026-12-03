@@ -1,7 +1,8 @@
 """
 Aturan izin untuk perintah "buka / open / jalankan / run".
 
-- Aplikasi HANYA dari whitelist ALLOWED_APPS.
+- Aplikasi: nama panggilan di ALLOWED_APPS, atau aplikasi yang terpasang di Start Menu
+  (dibuka seperti klik ikonnya; skrip, dokumen, dan uninstaller tidak ikut).
 - Path boleh dibuka kalau benar-benar ada dan BUKAN file yang bisa
   mengeksekusi kode (exe, bat, ps1, lnk, dll). Folder selalu boleh.
 - Selain itu: bukan perintah buka (biarkan LLM menjawab).
@@ -12,6 +13,7 @@ from pathlib import Path
 
 from app.services.system_actions.apps import find_app
 from app.services.system_actions.folders import known_folder
+from app.services.system_actions.installed import find_installed
 
 # Ekstensi yang kalau dibuka dengan os.startfile akan MENJALANKAN sesuatu.
 BLOCKED_EXTENSIONS = {
@@ -51,6 +53,8 @@ def classify_target(target: str) -> tuple[TargetKind, str]:
             return TargetKind.APP, app
         if folder := known_folder(target):
             return TargetKind.PATH, folder
+        if find_installed(target):
+            return TargetKind.APP, target
         return TargetKind.NONE, ""
 
     try:

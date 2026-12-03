@@ -1,25 +1,29 @@
 """
 Perintah "putar / play / setel <lagu atau video>".
 
-Urutan mencari:
-1. File di folder Musik / Video Revs yang namanya cocok → dibuka dengan pemutar bawaan.
-2. "... di spotify" → Spotify dibuka di halaman pencarian lagunya (Spotify tidak bisa
-   langsung memutar dari luar tanpa login API, jadi Yuna bilang jujur harus diklik dulu).
-3. Selain itu → video teratas hasil pencarian YouTube dibuka di browser dan langsung main.
-   Kalau YouTube tidak bisa dihubungi, halaman hasil pencariannya yang dibuka.
+Kalau Revs tidak menyebut tempatnya ("setel lagu X"), Yuna bertanya dulu mau diputar di mana:
+file di folder Musik (kalau ada yang cocok), Spotify / Apple Music (kalau terpasang), atau YouTube.
+Video selalu dari YouTube. Kalau pilihannya cuma satu, langsung diputar.
+
+- File lokal → dibuka dengan pemutar bawaan.
+- Spotify / Apple Music → aplikasinya dibuka di halaman pencarian lagu itu. Keduanya tidak bisa
+  langsung memutar dari luar tanpa login API, jadi Yuna bilang jujur lagunya harus diklik dulu.
+- YouTube → video teratas hasil pencarian dibuka di browser dan langsung main. Kalau YouTube
+  tidak bisa dihubungi, halaman hasil pencariannya yang dibuka.
 """
 import json
 import logging
 import os
 import re
 import webbrowser
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote, quote_plus
 
 import httpx
 
 from app.services.system_actions.apps import _uri_registered
+from app.services.system_actions.choice import Option
 from app.services.system_actions.folders import known_folder
 
 logger = logging.getLogger(__name__)
@@ -40,7 +44,18 @@ _TRAILING_WORDS = {
     "tolong", "revs", "kak",
 }
 _GENERIC = {"", "sesuatu", "apa", "apa aja", "apa saja", "random", "acak", "bebas", "yang enak", "yang bagus"}
-_SOURCES = {"youtube": "youtube", "yt": "youtube", "spotify": "spotify"}
+_SOURCES = {
+    "youtube": "youtube", "yt": "youtube", "spotify": "spotify",
+    "apple music": "applemusic", "applemusic": "applemusic", "itunes": "applemusic",
+}
+_SOURCE_PREFIX = {"di", "pakai", "pake", "lewat", "dari", "on", "via"}
+
+# Aplikasi musik: (nama, skema URI yang menandakan terpasang, URL pencarian, nama panggilan)
+MUSIC_APPS = {
+    "spotify": ("Spotify", "spotify", lambda q: f"spotify:search:{quote(q)}", ("spotify",)),
+    "applemusic": ("Apple Music", "musics", lambda q: f"musics://music.apple.com/search?term={quote(q)}",
+                   ("apple", "itunes")),
+}
 
 AUDIO_EXT = {".mp3", ".m4a", ".flac", ".wav", ".ogg", ".opus", ".aac", ".wma"}
 VIDEO_EXT = {".mp4", ".mkv", ".webm", ".avi", ".mov", ".wmv", ".m4v"}
@@ -59,7 +74,7 @@ _YT_TITLE = re.compile(r'"title":\{"runs":\[\{"text":"((?:[^"\\]|\\.)*)"')
 class PlayRequest:
     query: str           # judul / penyanyi yang dicari
     video: bool          # minta video (bukan hanya lagu)
-    source: str | None   # "youtube" / "spotify" / None (bebas)
+    source: str | None   # "youtube" / "spotify" / "applemusic" / "local" / None (belum dipilih)
 
 
 def _words(text: str) -> list[str]:
@@ -72,10 +87,14 @@ def parse_play(target: str, video: bool = False) -> PlayRequest | None:
     source = None
     while words and _words(words[-1])[0] in _TRAILING_WORDS and len(words) > 1:
         words.pop()
-    # "... di youtube" / "... pakai spotify" / "... lewat yt"
-    if len(words) >= 2 and _words(words[-1])[0] in _SOURCES and _words(words[-2])[0] in {"di", "pakai", "pake", "lewat", "dari", "on", "via"}:
-        source = _SOURCES[_words(words[-1])[0]]
-        words = words[:-2]
+    # "... di youtube" / "... pakai spotify" / "... lewat apple music"
+    for size in (2, 1):
+        if len(words) > size and _words(words[-size - 1])[0] in _SOURCE_PREFIX:
+            name = " ".join(_words(" ".join(words[-size:])))
+            if name in _SOURCES:
+                source = _SOURCES[name]
+                words = words[:-size - 1]
+                break
     while words and _words(words[-1])[0] in _TRAILING_WORDS:
         words.pop()
     while words and _words(words[0])[0] in _MEDIA_WORDS:
@@ -159,28 +178,60 @@ def _open(target: str) -> None:
 
 
 # ------------------------------------------------------------------ perintah
+def _play_local(path: Path) -> str | None:
+    try:
+        _open(str(path))
+    except OSError as e:
+        logger.warning("Gagal membuka file media: %s", e)
+        return None
+    return f"Aku putar {path.name} dari folder kamu, Revs."
+
+
+def _play_in_app(req: PlayRequest) -> str:
+    label, scheme, search_url, _ = MUSIC_APPS[req.source]
+    if not _uri_registered(scheme):
+        return f"{label} belum terpasang di PC ini, Revs. Mau aku putarin dari YouTube aja?"
+    try:
+        _open(search_url(req.query))
+    except OSError as e:
+        return f"Gagal membuka {label}: {e}"
+    what = "videonya" if req.video else "lagunya"
+    return (f"{label} udah aku buka di pencarian \"{req.query}\". "
+            f"Klik {what} yang kamu mau ya, aku belum bisa menekan play di {label}.")
+
+
+def play_options(req: PlayRequest) -> list[Option]:
+    """
+    Tempat memutar yang bisa dipilih kalau Revs belum menyebutnya.
+    [] = tidak perlu bertanya (sudah disebut, video, atau cuma ada YouTube).
+    """
+    if not req.query or req.video or req.source:
+        return []
+    options = []
+    local = find_local(req.query, video=False)
+    if local:
+        options.append(Option(f"File di PC kamu: {local.name}",
+                              lambda: _play_local(local) or play(replace(req, source="youtube")),
+                              ("file", "pc", "lokal", "folder", "komputer")))
+    for key, (label, scheme, _, aliases) in MUSIC_APPS.items():
+        if _uri_registered(scheme):
+            options.append(Option(label, lambda k=key: play(replace(req, source=k)), aliases))
+    options.append(Option("YouTube", lambda: play(replace(req, source="youtube")), ("yt",)))
+    return options if len(options) > 1 else []
+
+
 def play(req: PlayRequest) -> str:
+    """Putar sekarang. source None = file lokal kalau ada, selain itu YouTube."""
     if not req.query:
         return "Mau aku putarin lagu atau video apa, Revs? Sebut judul atau penyanyinya ya."
-    what = "videonya" if req.video else "lagunya"
 
     if req.source is None:
         local = find_local(req.query, req.video)
-        if local:
-            try:
-                _open(str(local))
-                return f"Aku putar {local.name} dari folder kamu, Revs."
-            except OSError as e:
-                logger.warning("Gagal membuka file media: %s", e)
+        if local and (reply := _play_local(local)):
+            return reply
 
-    if req.source == "spotify":
-        if not _uri_registered("spotify"):
-            return "Spotify belum terpasang di PC ini, Revs. Mau aku putarin dari YouTube aja?"
-        try:
-            _open(f"spotify:search:{quote(req.query)}")
-        except OSError as e:
-            return f"Gagal membuka Spotify: {e}"
-        return f"Spotify udah aku buka di pencarian \"{req.query}\". Klik {what} yang kamu mau ya, aku belum bisa menekan play di Spotify."
+    if req.source in MUSIC_APPS:
+        return _play_in_app(req)
 
     found = youtube_top(req.query)
     try:

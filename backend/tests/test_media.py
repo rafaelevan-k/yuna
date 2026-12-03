@@ -81,7 +81,11 @@ def test_local_file_wins(tmp_path, monkeypatch):
     monkeypatch.setattr(media, "_open", calls.append)
     monkeypatch.setattr(media, "youtube_top", lambda q: pytest.fail("YouTube tidak perlu dicari"))
 
-    reply = system_actions.handle_command("putar lagu bohemian rhapsody")
+    # Ada file yang cocok → ditawarkan bersama YouTube, file-nya di urutan pertama
+    reply = system_actions.handle_command("putar lagu bohemian rhapsody", "s1")
+    assert "1. File di PC kamu: Queen - Bohemian Rhapsody.mp3\n2. YouTube" in reply
+    assert calls == []
+    reply = system_actions.handle_command("1", "s1")
     assert calls == [str(song)]
     assert "Queen - Bohemian Rhapsody.mp3" in reply
 
@@ -108,3 +112,56 @@ def test_play_command_in_chat_skips_the_model(monkeypatch, opened):
     out = "".join(orchestrator.chat_stream("putar lagu Bohemian Rhapsody", "chat", "s-media"))
     assert "Aku putar" in out
     assert [m["role"] for m in memory.get_history("s-media", limit=10)] == ["user", "assistant"]
+
+
+# ---------------------------------------------------------------- "putar di mana?"
+@pytest.fixture
+def music_apps(opened, monkeypatch):
+    monkeypatch.setattr(media, "_uri_registered", lambda scheme: scheme in {"spotify", "musics"})
+    return opened
+
+
+def test_asks_where_to_play_when_no_app_named(music_apps):
+    reply = system_actions.handle_command("setel lagu Bohemian Rhapsody", "s1")
+    assert reply.startswith('Mau aku putar "Bohemian Rhapsody" di mana, Revs?')
+    assert "1. Spotify\n2. Apple Music\n3. YouTube" in reply
+    assert music_apps == []  # belum ada yang diputar
+
+    reply = system_actions.handle_command("apple music aja", "s1")
+    assert music_apps == ["musics://music.apple.com/search?term=Bohemian%20Rhapsody"]
+    assert "Apple Music udah aku buka" in reply and "Klik lagunya" in reply
+
+
+@pytest.mark.parametrize("answer, opened_url", [
+    ("1", "spotify:search:Shape%20of%20You"),
+    ("di spotify", "spotify:search:Shape%20of%20You"),
+    ("yang apple", "musics://music.apple.com/search?term=Shape%20of%20You"),
+    ("yt aja", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+    ("ketiga", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"),
+])
+def test_where_to_play_answers(music_apps, answer, opened_url):
+    system_actions.handle_command("puterin Shape of You dong", "s1")
+    system_actions.handle_command(answer, "s1")
+    assert music_apps == [opened_url]
+
+
+def test_no_question_when_place_is_named_or_video(music_apps):
+    system_actions.handle_command("putar Shape of You di apple music", "s1")
+    system_actions.handle_command("putar Shape of You di spotify", "s1")
+    system_actions.handle_command("putar video Shape of You", "s1")  # video → YouTube
+    assert music_apps == [
+        "musics://music.apple.com/search?term=Shape%20of%20You",
+        "spotify:search:Shape%20of%20You",
+        "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    ]
+
+
+def test_cancel_where_to_play(music_apps):
+    system_actions.handle_command("buka lagu Laskar Pelangi", "s1")
+    assert system_actions.handle_command("gak jadi", "s1") == "Oke, nggak jadi aku putar."
+    assert music_apps == []
+
+
+def test_parse_apple_music_source():
+    assert extract_play_request("play Idol di apple music ya") == PlayRequest("Idol", False, "applemusic")
+    assert extract_play_request("putar lagu Idol lewat itunes") == PlayRequest("Idol", False, "applemusic")

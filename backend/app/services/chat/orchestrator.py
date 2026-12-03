@@ -184,7 +184,7 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
         yield sse(json.dumps({"attachment": attachment}), event="attachment")
 
     # 1️⃣ Perintah buka app / path / putar lagu (pesan dengan lampiran selalu membahas file-nya)
-    result = None if attachment else handle_command(message)
+    result = None if attachment else handle_command(message, session_id)
     if result is not None:
         yield from _direct_reply(session_id, mode, message, result)
         return
