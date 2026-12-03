@@ -74,12 +74,19 @@ class TTSSettings(BaseModel):
     voice: str | None = Field(None, max_length=100)
 
 
+class PersonaSettings(BaseModel):
+    # "" = kembali ke persona bawaan
+    chat: str | None = Field(None, max_length=8000)
+    coding: str | None = Field(None, max_length=8000)
+
+
 class SettingsPatch(BaseModel):
     model: ModelSettings | None = None
     providers: dict[str, ProviderSettings] = Field(default_factory=dict, max_length=20)
     clear_keys: list[str] = Field(default_factory=list, max_length=20)
     tts: TTSSettings | None = None
     auto_compact: bool | None = None
+    persona: PersonaSettings | None = None
 
 
 # ---------------------------------------------------------------- tts

@@ -1,7 +1,7 @@
 """
 Menyusun prompt dengan urutan yang ramah cache.
 
-- build_system_prompt(mode)  → hanya persona + aturan. Stabil per mode, jadi
+- build_system_prompt(mode)  → hanya persona (bisa diubah di Pengaturan) + aturan. Stabil per mode, jadi
   awalan prompt (system + riwayat) sama persis antar giliran dan bisa di-cache
   oleh provider (Anthropic prompt caching, cache otomatis DeepSeek/OpenAI).
 - build_turn_context(...)    → hal yang berubah tiap pesan (jam, daftar upload,
@@ -15,7 +15,8 @@ import platform
 from app.services import rag
 from app.services.chat.budget import estimate_tokens, truncate_to_tokens
 from app.services.chat.intents import is_small_talk, needs_web_search, refers_to_file
-from app.services.chat.prompts import CODING_PROMPT, SYSTEM_PROMPT_CHAT
+from app.services.chat.prompts import ACTIONS_RULE
+from app.services.settings_store import get_persona
 from app.services.web_search import web_search
 
 logger = logging.getLogger(__name__)
@@ -33,8 +34,8 @@ pernah dibahas kalau pesan Revs tidak sedang menanyakannya.
 
 def build_system_prompt(mode: str, summary: str = "") -> str:
     """Stabil per mode; hanya berubah saat auto compact memperbarui ringkasan."""
-    persona = CODING_PROMPT if mode == "coding" else SYSTEM_PROMPT_CHAT
-    prompt = f"{persona.strip()}\n\nOS komputer Revs: {platform.system()} {platform.release()}\n\n{CONTEXT_RULES}"
+    persona = get_persona("coding" if mode == "coding" else "chat")
+    prompt = f"{persona}\n{ACTIONS_RULE.rstrip()}\n\nOS komputer Revs: {platform.system()} {platform.release()}\n\n{CONTEXT_RULES}"
     if summary:
         prompt += (
             "\n\nRingkasan percakapan sebelumnya dengan Revs (pesan-pesan lama ini tidak dikirim ulang):\n"

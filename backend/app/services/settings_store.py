@@ -14,6 +14,7 @@ import threading
 from urllib.parse import urlparse
 
 from app.core.config import get_settings
+from app.services.chat.prompts import DEFAULT_PERSONAS
 from app.services.llm.presets import PRESETS
 from app.services.tts import aivis
 from app.services.tts.engines import DEFAULT_TTS, TTS_ENGINES
@@ -24,6 +25,7 @@ DEFAULTS = {
     "providers": {},  # {provider_id: {"api_key": "...", "base_url": "...", "context_tokens": 0}}
     "tts": dict(DEFAULT_TTS),  # {"engine": "edge", "voice": "id-ID-GadisNeural"}
     "auto_compact": True,  # ringkas riwayat panjang otomatis
+    "persona": {"chat": "", "coding": ""},  # "" = pakai persona bawaan (prompts.py)
 }
 
 _lock = threading.Lock()
@@ -31,6 +33,7 @@ _lock = threading.Lock()
 
 MIN_CONTEXT_TOKENS = 2_048
 MAX_CONTEXT_TOKENS = 2_000_000
+MAX_PERSONA_CHARS = 8_000
 
 
 class SettingsError(ValueError):
@@ -70,6 +73,9 @@ def _load() -> dict:
             data["providers"].setdefault(pid, _empty_provider())["api_key"] = key
     if isinstance(saved.get("auto_compact"), bool):
         data["auto_compact"] = saved["auto_compact"]
+    for mode, text in (saved.get("persona") or {}).items():
+        if mode in DEFAULT_PERSONAS and isinstance(text, str):
+            data["persona"][mode] = text[:MAX_PERSONA_CHARS]
     tts = saved.get("tts") or {}
     if tts.get("engine") in TTS_ENGINES:
         data["tts"]["engine"] = tts["engine"]
@@ -82,7 +88,7 @@ def _save(data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({k: data[k] for k in ("model", "providers", "tts", "auto_compact")}, f, indent=2)
+        json.dump({k: data[k] for k in ("model", "providers", "tts", "auto_compact", "persona")}, f, indent=2)
     os.replace(tmp, path)
 
 
@@ -140,6 +146,12 @@ def get_tts_config() -> dict:
     return dict(_load()["tts"])
 
 
+def get_persona(mode: str) -> str:
+    """Persona Yuna untuk mode ini: buatan Revs dari Pengaturan, atau bawaan kalau kosong."""
+    mode = mode if mode in DEFAULT_PERSONAS else "chat"
+    return _load()["persona"][mode].strip() or DEFAULT_PERSONAS[mode]
+
+
 def get_model_config() -> dict:
     """{'provider': ..., 'model': ...} yang dipakai untuk semua mode."""
     return dict(_load()["model"])
@@ -191,6 +203,9 @@ def public_settings() -> dict:
         "providers": providers,
         "tts": data["tts"],
         "tts_engines": tts_engines,
+        # "" = memakai bawaan; persona_defaults dipakai untuk isi awal dan tombol "Kembalikan"
+        "persona": data["persona"],
+        "persona_defaults": DEFAULT_PERSONAS,
     }
 
 
@@ -238,6 +253,17 @@ def update_settings(patch: dict) -> dict:
 
         if isinstance(patch.get("auto_compact"), bool):
             data["auto_compact"] = patch["auto_compact"]
+
+        for mode, text in (patch.get("persona") or {}).items():
+            if mode not in DEFAULT_PERSONAS:
+                raise SettingsError(f"Mode persona '{mode}' tidak dikenal.")
+            if text is None:
+                continue
+            text = text.strip()
+            if len(text) > MAX_PERSONA_CHARS:
+                raise SettingsError(f"Persona terlalu panjang (maksimal {MAX_PERSONA_CHARS:,} karakter).")
+            # Sama dengan bawaan → simpan kosong, supaya ikut kalau bawaannya diperbarui
+            data["persona"][mode] = "" if text == DEFAULT_PERSONAS[mode] else text
 
         tts = patch.get("tts") or {}
         if tts.get("engine"):

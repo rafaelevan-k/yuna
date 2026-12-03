@@ -20,9 +20,12 @@ const form = reactive({
   model: { provider: "", model: "" },
   auto_compact: true,
   tts: { engine: "", voice: "" },
+  persona: { chat: "", coding: "" },
 });
 const edits = reactive({}); // { [providerId]: { api_key, base_url, context_tokens } }
 const configuring = ref("anthropic");
+const personaMode = ref("chat");
+const PERSONA_MAX = 8000;
 
 const providers = computed(() => settings.value?.providers ?? {});
 const providerIds = computed(() => Object.keys(providers.value));
@@ -34,6 +37,11 @@ function applyServer(data) {
   form.model = { ...data.model };
   form.auto_compact = data.auto_compact;
   form.tts = { ...data.tts };
+  // Kosong di server = memakai bawaan; tampilkan teks bawaannya supaya bisa langsung diedit
+  form.persona = {
+    chat: data.persona?.chat || data.persona_defaults?.chat || "",
+    coding: data.persona?.coding || data.persona_defaults?.coding || "",
+  };
   for (const id of Object.keys(edits)) delete edits[id];
   for (const [id, p] of Object.entries(data.providers)) {
     edits[id] = { api_key: "", base_url: p.base_url || "", context_tokens: p.context_tokens || "" };
@@ -77,6 +85,14 @@ function onEngineChange() {
   const engine = ttsEngines.value[form.tts.engine];
   // AivisSpeech: default = suara pertama yang terpasang di aplikasinya
   form.tts.voice = engine?.default_voice || engine?.voices?.[0] || "";
+}
+
+const personaDefaults = computed(() => settings.value?.persona_defaults ?? {});
+const personaIsDefault = computed(
+  () => form.persona[personaMode.value].trim() === (personaDefaults.value[personaMode.value] ?? ""),
+);
+function resetPersona() {
+  form.persona[personaMode.value] = personaDefaults.value[personaMode.value] ?? "";
 }
 
 const voiceLabel = (v) => ttsEngines.value[form.tts.engine]?.voice_labels?.[v] ?? v;
@@ -145,6 +161,7 @@ async function save() {
         model: form.model,
         auto_compact: form.auto_compact,
         tts: form.tts,
+        persona: form.persona,
         providers: providerPatch,
       }),
     );
@@ -329,6 +346,52 @@ const ease = [0.22, 1, 0.36, 1];
                   </span>
                 </label>
               </template>
+            </div>
+          </section>
+
+          <!-- Persona -->
+          <section aria-labelledby="s-persona">
+            <h3 id="s-persona" class="section-title">Persona Yuna</h3>
+            <p class="section-hint">
+              Sifat, gaya bicara, dan aturan Yuna. Berlaku mulai pesan berikutnya, juga di Yuna Desktop.
+            </p>
+            <div class="mt-4 flex flex-col gap-2">
+              <div class="flex items-center justify-between gap-3">
+                <div class="clay-press flex rounded-full p-1" role="radiogroup" aria-label="Mode persona">
+                  <button
+                    v-for="m in ['chat', 'coding']"
+                    :key="m"
+                    type="button"
+                    role="radio"
+                    :aria-checked="personaMode === m"
+                    class="rounded-full px-4 py-1 text-[13px] font-medium transition-colors duration-300"
+                    :class="personaMode === m ? 'clay-accent text-accent-ink' : 'text-muted hover:text-ink'"
+                    @click="personaMode = m"
+                  >
+                    {{ m === "chat" ? "Chat" : "Coding" }}
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  class="text-[12.5px] text-muted underline underline-offset-2 hover:text-ink disabled:no-underline disabled:opacity-50"
+                  :disabled="personaIsDefault"
+                  @click="resetPersona"
+                >
+                  {{ personaIsDefault ? "Memakai bawaan" : "Kembalikan ke bawaan" }}
+                </button>
+              </div>
+              <textarea
+                v-model="form.persona[personaMode]"
+                :aria-label="`Persona mode ${personaMode === 'chat' ? 'Chat' : 'Coding'}`"
+                :maxlength="PERSONA_MAX"
+                rows="12"
+                spellcheck="false"
+                class="field thin-scroll min-h-[180px] resize-y font-mono !text-[12.5px] leading-relaxed"
+              />
+              <p class="flex justify-between text-[12px] text-muted">
+                <span>Aturan soal membuka aplikasi selalu ditambahkan sistem.</span>
+                <span>{{ form.persona[personaMode].length.toLocaleString("id-ID") }}/{{ PERSONA_MAX.toLocaleString("id-ID") }}</span>
+              </p>
             </div>
           </section>
 

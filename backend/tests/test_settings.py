@@ -106,3 +106,35 @@ def test_same_model_for_both_modes(client, monkeypatch):
     for mode in ("chat", "coding"):
         "".join(orchestrator.chat_stream("halo", mode, "s"))
     assert used == [("deepseek", "deepseek-flash", "chat"), ("deepseek", "deepseek-flash", "coding")]
+
+
+# ---------------------------------------------------------------- persona
+def test_persona_defaults_and_custom(client):
+    from app.services.chat.context import build_system_prompt
+    from app.services.chat.prompts import DEFAULT_PERSONAS
+
+    body = client.get("/api/settings").json()
+    assert body["persona"] == {"chat": "", "coding": ""}
+    assert body["persona_defaults"]["chat"] == DEFAULT_PERSONAS["chat"]
+    assert DEFAULT_PERSONAS["chat"] in build_system_prompt("chat")
+
+    r = client.post("/api/settings", json={"persona": {"chat": "  Kamu Yuna versi kalem.  "}})
+    assert r.status_code == 200
+    assert r.json()["persona"] == {"chat": "Kamu Yuna versi kalem.", "coding": ""}
+    prompt = build_system_prompt("chat")
+    assert prompt.startswith("Kamu Yuna versi kalem.")
+    assert "Jangan pernah berpura-pura" in prompt  # aturan aksi tetap ikut
+    assert DEFAULT_PERSONAS["coding"] in build_system_prompt("coding")  # mode lain tidak berubah
+
+
+def test_persona_reset_and_limits(client):
+    from app.services.chat.prompts import DEFAULT_PERSONAS
+
+    client.post("/api/settings", json={"persona": {"coding": "Mode coding singkat."}})
+    assert store.get_persona("coding") == "Mode coding singkat."
+    # Kosong atau sama persis dengan bawaan = kembali ke bawaan
+    client.post("/api/settings", json={"persona": {"coding": ""}})
+    assert store.get_persona("coding") == DEFAULT_PERSONAS["coding"]
+    client.post("/api/settings", json={"persona": {"chat": DEFAULT_PERSONAS["chat"]}})
+    assert client.get("/api/settings").json()["persona"]["chat"] == ""
+    assert client.post("/api/settings", json={"persona": {"chat": "x" * 8001}}).status_code == 422

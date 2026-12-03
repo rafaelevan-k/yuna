@@ -120,6 +120,30 @@
         </form>
       </section>
 
+      <section aria-labelledby="h-persona">
+        <h2 id="h-persona">Persona Yuna</h2>
+        <p class="lead">Sifat, gaya bicara, dan aturan Yuna. Sama dengan web app, berlaku mulai pesan berikutnya.</p>
+
+        <form id="persona-form" hidden>
+          <div class="persona-head">
+            <div class="segmented" role="radiogroup" aria-label="Mode persona">
+              <label><input type="radio" name="persona-mode" value="chat" checked /> Chat</label>
+              <label><input type="radio" name="persona-mode" value="coding" /> Coding</label>
+            </div>
+            <button type="button" id="persona-reset" class="link">Kembalikan ke bawaan</button>
+          </div>
+          <textarea id="persona" rows="12" maxlength="8000" spellcheck="false" aria-label="Persona Yuna"></textarea>
+          <p class="hint persona-meta">
+            <span>Aturan soal membuka aplikasi selalu ditambahkan sistem.</span>
+            <span id="persona-count"></span>
+          </p>
+          <div class="actions">
+            <button type="submit" id="persona-save" class="primary">Simpan persona</button>
+            <p class="status" id="persona-status" role="status"></p>
+          </div>
+        </form>
+      </section>
+
       <section aria-labelledby="h-system">
         <h2 id="h-system">Sistem</h2>
 

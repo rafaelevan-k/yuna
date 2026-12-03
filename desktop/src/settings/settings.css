@@ -265,6 +265,7 @@ button {
   padding: 8px 16px;
 }
 .primary {
+  white-space: nowrap;
   color: #fff;
   background: var(--tosca);
   box-shadow: inset 2px 2px 4px rgba(255, 255, 255, 0.25);
@@ -295,8 +296,43 @@ button {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+textarea {
+  width: 100%;
+  min-height: 200px;
+  resize: vertical;
+  font: 12.5px/1.6 ui-monospace, "Cascadia Mono", Consolas, monospace;
+  color: var(--ink);
+  padding: 12px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow:
+    inset 2px 2px 5px var(--clay-lo),
+    inset -2px -2px 5px var(--clay-hi);
+}
+.persona-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 10px;
+}
+.persona-head .link {
+  align-self: center;
+}
+.link:disabled {
+  color: var(--muted);
+  text-decoration: none;
+  cursor: default;
+}
+.persona-meta {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
 button:focus-visible,
 input:focus-visible,
+textarea:focus-visible,
 select:focus-visible {
   outline: 2px solid var(--tosca);
   outline-offset: 2px;

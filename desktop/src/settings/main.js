@@ -2,6 +2,7 @@
  * Jendela Pengaturan Yuna Desktop.
  *  - Yuna di desktop: seluruh / setengah badan, jalan-jalan / diam, ukuran, tampil / sembunyi
  *  - Model AI: penyedia, model, API key (sama dengan web app, lewat backend)
+ *  - Persona Yuna: sifat & gaya bicara per mode (sama dengan web app, lewat backend)
  *  - Sistem: mulai bersama Windows, shortcut, mulai ulang backend, buka web app
  */
 import "@fontsource/onest/400.css";
@@ -124,10 +125,12 @@ async function loadSettings() {
   } catch {
     $("offline").hidden = false;
     form.hidden = true;
+    $("persona-form").hidden = true;
     return;
   }
   $("offline").hidden = true;
   form.hidden = false;
+  loadPersona();
   const select = $("provider");
   select.replaceChildren(
     ...Object.entries(settings.providers).map(([id, p]) => new Option(p.label, id)),
@@ -216,6 +219,66 @@ form.addEventListener("submit", async (e) => {
     setStatus($("model-status"), err.message === "offline" ? "Backend tidak bisa dihubungi." : err.message, true);
   } finally {
     $("save").disabled = false;
+  }
+});
+
+// ------------------------------------------------------------------ Persona
+const personaInput = $("persona");
+let persona = { chat: "", coding: "" }; // isi editor per mode (belum tentu tersimpan)
+
+const personaMode = () => document.querySelector('input[name="persona-mode"]:checked').value;
+const personaDefault = (mode) => settings?.persona_defaults?.[mode] ?? "";
+
+/** Isi editor dari server. Kosong di server = memakai bawaan, jadi tampilkan teks bawaannya. */
+function loadPersona() {
+  for (const mode of ["chat", "coding"]) persona[mode] = settings.persona?.[mode] || personaDefault(mode);
+  $("persona-form").hidden = false;
+  renderPersona();
+}
+
+function renderPersona() {
+  const mode = personaMode();
+  personaInput.value = persona[mode];
+  renderPersonaMeta();
+}
+
+function renderPersonaMeta() {
+  const mode = personaMode();
+  const isDefault = personaInput.value.trim() === personaDefault(mode);
+  $("persona-reset").disabled = isDefault;
+  $("persona-reset").textContent = isDefault ? "Memakai bawaan" : "Kembalikan ke bawaan";
+  $("persona-count").textContent = `${personaInput.value.length.toLocaleString("id-ID")}/8.000`;
+}
+
+for (const radio of document.querySelectorAll('input[name="persona-mode"]')) {
+  radio.addEventListener("change", renderPersona);
+}
+personaInput.addEventListener("input", () => {
+  persona[personaMode()] = personaInput.value;
+  renderPersonaMeta();
+  setStatus($("persona-status"), "");
+});
+$("persona-reset").addEventListener("click", () => {
+  persona[personaMode()] = personaDefault(personaMode());
+  renderPersona();
+  personaInput.focus();
+});
+
+$("persona-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("persona-save").disabled = true;
+  try {
+    settings = await api("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ persona }),
+    });
+    loadPersona();
+    setStatus($("persona-status"), "Tersimpan. Yuna memakai persona ini mulai pesan berikutnya.");
+  } catch (err) {
+    setStatus($("persona-status"), err.message === "offline" ? "Backend tidak bisa dihubungi." : err.message, true);
+  } finally {
+    $("persona-save").disabled = false;
   }
 });
 
