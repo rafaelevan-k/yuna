@@ -1,9 +1,9 @@
 /**
  * Jendela Pengaturan Yuna Desktop.
- *  - Yuna di desktop: seluruh / setengah badan, jalan-jalan / diam, ukuran, tampil / sembunyi
- *  - Model AI: penyedia, model, API key (sama dengan web app, lewat backend)
- *  - Persona Yuna: sifat & gaya bicara per mode (sama dengan web app, lewat backend)
- *  - Sistem: mulai bersama Windows, shortcut, mulai ulang backend, buka web app
+ *  - Penampilan: outfit, seluruh / setengah badan, ukuran, sudut pandang
+ *  - Gerakan: jalan-jalan / diam, kecepatan jalan
+ *  - Otak AI: penyedia, model, API key, dan persona per mode (sama dengan web app, lewat backend)
+ *  - Sistem: tampil / sembunyi, mulai bersama Windows, shortcut, mulai ulang backend, buka web app
  */
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
@@ -42,7 +42,10 @@ function renderStage() {
   const pct = Math.round(prefs.scale * 100);
   $("scale-value").textContent = `${pct}%`;
   $("framing-hint").textContent = FRAMING_HINT[prefs.framing];
+  $("speed-value").textContent = `${Math.round(prefs.speed * 100)}%`;
+  $("angle-value").textContent = angleText(prefs.angle);
   $("roam").disabled = half;
+  $("speed").disabled = !roams;
   $("roam-hint").textContent = half
     ? "Tidak berlaku untuk tampilan setengah badan."
     : "Kalau dimatikan, Yuna diam di tempatnya, juga saat dipanggil dengan shortcut. Kamu tetap bisa menggesernya.";
@@ -53,6 +56,12 @@ function renderStage() {
       : `Yuna diam di tempatnya, ukuran ${pct}%.`;
 }
 
+/** "0° · depan", "180° · belakang", sisanya angka saja. */
+function angleText(deg) {
+  const name = { 0: "depan", 90: "samping", 180: "belakang", 270: "samping" }[deg];
+  return name ? `${deg}° · ${name}` : `${deg}°`;
+}
+
 function updatePrefs(patch) {
   prefs = savePrefs(patch);
   renderStage();
@@ -60,6 +69,10 @@ function updatePrefs(patch) {
 }
 
 $("roam").checked = prefs.roam;
+for (const radio of document.querySelectorAll('input[name="outfit"]')) {
+  radio.checked = radio.value === prefs.outfit;
+  radio.addEventListener("change", () => updatePrefs({ outfit: radio.value }));
+}
 for (const radio of document.querySelectorAll('input[name="framing"]')) {
   radio.checked = radio.value === prefs.framing;
   radio.addEventListener("change", () => updatePrefs({ framing: radio.value }));
@@ -71,8 +84,34 @@ $("scale-reset").addEventListener("click", () => {
   $("scale").value = 100;
   updatePrefs({ scale: 1 });
 });
+$("speed").value = Math.round(prefs.speed * 100);
+$("speed").addEventListener("input", (e) => updatePrefs({ speed: Number(e.target.value) / 100 }));
+$("speed-reset").addEventListener("click", () => {
+  $("speed").value = 100;
+  updatePrefs({ speed: 1 });
+});
+$("angle").value = prefs.angle;
+$("angle").addEventListener("input", (e) => updatePrefs({ angle: Number(e.target.value) }));
+$("angle-reset").addEventListener("click", () => {
+  $("angle").value = 0;
+  updatePrefs({ angle: 0 });
+});
 $("visible").addEventListener("change", (e) => call("set_yuna_visible", { visible: e.target.checked }));
 renderStage();
+
+// ------------------------------------------------------------------ menu bagian
+// Tandai bagian yang sedang terlihat di menu atas
+const tabs = [...document.querySelectorAll(".tabs a")];
+const markTab = () => {
+  const y = innerHeight * 0.35;
+  let active = tabs[0];
+  for (const tab of tabs) if (document.querySelector(tab.hash).getBoundingClientRect().top <= y) active = tab;
+  if (innerHeight + scrollY >= document.documentElement.scrollHeight - 2) active = tabs.at(-1); // mentok bawah
+  for (const tab of tabs) tab.setAttribute("aria-current", String(tab === active));
+};
+addEventListener("scroll", markTab, { passive: true });
+addEventListener("resize", markTab);
+markTab();
 
 // ------------------------------------------------------------------ Sistem
 function setStatus(el, text, error = false) {
@@ -92,10 +131,58 @@ $("autostart").addEventListener("change", async (e) => {
     setStatus($("system-status"), `Gagal mengubah: ${err}`, true);
   }
 });
-$("restart").addEventListener("click", async () => {
-  await call("restart_backend");
-  setStatus($("system-status"), "Backend sedang dimulai ulang. Tunggu beberapa detik.");
-  setTimeout(loadSettings, 4000);
+// Mulai ulang backend: tunggu kabar dari sisi Rust ("starting" lalu "ready" atau pesan error),
+// dan tampilkan jelas kapan selesai.
+const RESTART_LIMIT = 75; // detik; sisi Rust menyerah setelah ±65 detik
+const restartBtn = $("restart");
+const restartBox = $("restart-status");
+let restarting = null; // { started, tick, guard } selama proses berjalan
+
+const restartSecs = () => Math.max(1, Math.round((performance.now() - restarting.started) / 1000));
+
+function showRestart(kind, text) {
+  restartBox.hidden = false;
+  restartBox.dataset.kind = kind; // busy | done | error
+  restartBox.querySelector("p").textContent = text;
+}
+
+function finishRestart(kind, text) {
+  if (!restarting) return;
+  clearInterval(restarting.tick);
+  clearTimeout(restarting.guard);
+  restarting = null;
+  restartBtn.disabled = false;
+  restartBtn.textContent = "Mulai ulang backend";
+  showRestart(kind, text);
+}
+
+tauri?.listen("backend", ({ payload }) => {
+  if (!restarting || payload === "starting") return;
+  if (payload === "ready") {
+    const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
+    finishRestart("done", `Selesai! Backend sudah menyala lagi dan siap dipakai (${restartSecs()} detik, pukul ${time}).`);
+    loadSettings();
+  } else finishRestart("error", `Backend gagal dinyalakan lagi: ${payload}`);
+});
+
+restartBtn.addEventListener("click", async () => {
+  if (!tauri) return showRestart("error", "Mulai ulang backend hanya bisa dari aplikasi desktop Yuna.");
+  restarting = { started: performance.now() };
+  restartBtn.disabled = true;
+  restartBtn.textContent = "Memulai ulang…";
+  const tick = () =>
+    showRestart("busy", `Sedang memulai ulang backend… ${restartSecs()} detik. Tunggu sampai muncul tulisan "Selesai".`);
+  tick();
+  restarting.tick = setInterval(tick, 1000);
+  restarting.guard = setTimeout(
+    () => finishRestart("error", `Backend belum juga siap setelah ${RESTART_LIMIT} detik. Coba lagi, atau cek backend.log.`),
+    RESTART_LIMIT * 1000,
+  );
+  try {
+    await call("restart_backend");
+  } catch (err) {
+    finishRestart("error", `Gagal memulai ulang backend: ${err}`);
+  }
 });
 $("open-web").addEventListener("click", () => call("open_web_app"));
 
@@ -124,11 +211,13 @@ async function loadSettings() {
     settings = await api("/api/settings");
   } catch {
     $("offline").hidden = false;
+    $("ai-panels").hidden = true;
     form.hidden = true;
     $("persona-form").hidden = true;
     return;
   }
   $("offline").hidden = true;
+  $("ai-panels").hidden = false;
   form.hidden = false;
   loadPersona();
   const select = $("provider");

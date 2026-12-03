@@ -19,13 +19,13 @@ import { createBrain } from "./brain.js";
 import { createChat } from "./chat.js";
 import { warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
-import { loadPrefs } from "./prefs.js";
+import { OUTFITS, loadPrefs } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
 import { createSubtitle } from "./subtitle.js";
 import { createVoice } from "./voice.js";
 
 const container = document.getElementById("yuna");
-const avatar = createAvatar(container);
+const avatar = createAvatar(container, OUTFITS[loadPrefs().outfit].model);
 const voice = createVoice();
 const brain = createBrain({ width: innerWidth });
 const desktop = await createDesktop();
@@ -48,9 +48,13 @@ function applyPrefs(next = prefs) {
   const half = prefs.framing === "half";
   brain.setRoam(prefs.roam && !half);
   brain.setGrounded(half);
+  brain.setSpeed(prefs.speed);
+  avatar.setAngle(prefs.angle);
   avatar.setView({ framing: prefs.framing, scale: prefs.scale, maxHeight: innerHeight });
   container.style.width = `${avatar.width}px`;
   container.style.height = `${avatar.height}px`;
+  if (avatar.loaded)
+    avatar.setModel(OUTFITS[prefs.outfit].model).catch((err) => console.error("Outfit gagal dimuat:", err));
 }
 applyPrefs();
 desktop.on("prefs", applyPrefs);
@@ -233,7 +237,7 @@ function frame(now) {
   avatar.update(t, dt, {
     state: brain.state,
     facing: brain.facing,
-    pace: brain.pace,
+    pace: brain.pace * brain.speed, // langkah kaki ikut kecepatan jalan
     vx,
     look: onScreen ? { x: cx, y: cy } : null,
     speaking: voice.speaking,

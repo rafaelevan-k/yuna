@@ -10,6 +10,8 @@ export const WALK_SPEED = 75; // px/detik
 export const GRAVITY = 2600; // px/detik²
 export const LAND_TIME = 0.45; // detik jongkok kecil setelah mendarat
 export const HURRY = 3.5; // kelipatan kecepatan saat dipanggil (shortcut)
+export const MIN_SPEED = 0.25;
+export const MAX_SPEED = 3;
 
 export function createBrain({ width, margin = 120, random = Math.random } = {}) {
   const b = {
@@ -25,6 +27,7 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
     roam: true, // false = diam di tempat (diatur dari Pengaturan)
     grounded: false, // true = setengah badan: hanya bisa digeser ke samping, tidak diangkat
     pace: 1, // 1 = jalan santai, HURRY = bergegas karena dipanggil
+    speed: 1, // pengali kecepatan jalan (diatur dari Pengaturan)
     grab: { dx: 0, dy: 0 },
   };
 
@@ -89,6 +92,11 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
       }
     },
 
+    /** Kecepatan jalan: 1 = normal, dibatasi MIN_SPEED..MAX_SPEED. */
+    setSpeed(speed) {
+      b.speed = Number.isFinite(speed) ? Math.min(Math.max(speed, MIN_SPEED), MAX_SPEED) : 1;
+    },
+
     setBusy(busy) {
       b.busy = busy;
       if (busy && b.state === "walk" && b.pace === 1) toIdle(); // bergegas ke kursor tetap diteruskan
@@ -121,7 +129,7 @@ export function createBrain({ width, margin = 120, random = Math.random } = {}) 
           }
           break;
         case "walk": {
-          const step = WALK_SPEED * b.pace * dt;
+          const step = WALK_SPEED * b.speed * b.pace * dt;
           const left = b.targetX - b.x;
           if (Math.abs(left) <= step) {
             b.x = b.targetX;

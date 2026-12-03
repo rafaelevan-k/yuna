@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createBrain, HURRY, LAND_TIME, WALK_SPEED } from "../brain.js";
+import { createBrain, HURRY, LAND_TIME, MAX_SPEED, WALK_SPEED } from "../brain.js";
 
 const run = (brain, seconds, dt = 1 / 60) => {
   for (let t = 0; t < seconds; t += dt) brain.update(dt);
@@ -15,6 +15,20 @@ describe("brain", () => {
     const before = b.x;
     b.update(0.5);
     expect(b.x - before).toBeCloseTo(WALK_SPEED / 2, 0);
+  });
+
+  it("walks at the speed set in Settings, within limits", () => {
+    const b = createBrain({ width: 1600, random: () => 0.9 });
+    b.setSpeed(2);
+    run(b, 5);
+    expect(b.state).toBe("walk");
+    const before = b.x;
+    b.update(0.5);
+    expect(b.x - before).toBeCloseTo(WALK_SPEED, 0);
+    b.setSpeed(99);
+    expect(b.speed).toBe(MAX_SPEED);
+    b.setSpeed(NaN);
+    expect(b.speed).toBe(1);
   });
 
   it("stays put while busy (chat open)", () => {

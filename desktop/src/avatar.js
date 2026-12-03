@@ -22,6 +22,8 @@ const HEAD_MARGIN = 0.06; // meter ruang di atas kepala (setengah badan)
 const WAIST_DROP = 0.06; // setengah badan dipotong sedikit di bawah pinggul (meter)
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+/** Sudut ke rentang (-π, π], supaya putaran selalu lewat jalan terpendek. */
+const wrapAngle = (r) => r - Math.PI * 2 * Math.ceil((r - Math.PI) / (Math.PI * 2));
 
 /** Buang segitiga yang menyambung kaki kiri-kanan atau tangan ke badan/rok (lihat limbs.js). */
 function separateLimbs(vrm) {
@@ -53,7 +55,7 @@ function separateLimbs(vrm) {
 }
 const approach = (cur, target, rate, dt) => cur + (target - cur) * Math.min(1, dt * rate);
 
-export function createAvatar(container) {
+export function createAvatar(container, modelPath) {
   const canvas = document.createElement("canvas");
   container.appendChild(canvas);
   const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
@@ -81,6 +83,7 @@ export function createAvatar(container) {
 
   let vrm = null;
   let baseYaw = 0;
+  let viewYaw = 0; // sudut pandang pilihan (radian), dipakai saat tidak berjalan
   let hipsRestY = 0;
   let hipsWorldY = 0; // tinggi pinggul di dunia saat pose diam (batas bawah setengah badan)
   let metersPerPx = 0.003;
@@ -98,33 +101,43 @@ export function createAvatar(container) {
   const mouth = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
   const VISEMES = Object.keys(mouth);
 
-  const ready = new Promise((resolve, reject) => {
-    const loader = new GLTFLoader();
-    loader.register((parser) => new VRMLoaderPlugin(parser));
-    loader.load(
-      "/Yuna_lite.vrm",
-      (gltf) => {
-        vrm = gltf.userData.vrm;
-        VRMUtils.removeUnnecessaryVertices(gltf.scene);
-        separateLimbs(vrm);
-        // combineSkeletons sengaja tidak dipakai: pada model dengan banyak tulang dan
-        // mesh yang memakai subset tulang berbeda (mis. model dari game), indeks tulang
-        // bisa tertukar sehingga rambut ikut terseret tulang kaki saat berjalan.
-        if (vrm.meta?.metaVersion === "0") VRMUtils.rotateVRM0(vrm);
-        vrm.scene.traverse((o) => (o.frustumCulled = false));
-        rig.add(vrm.scene);
-        baseYaw = vrm.scene.rotation.y;
-        if (vrm.lookAt) vrm.lookAt.target = lookTarget;
-        hipsRestY = bone("hips").position.y;
-        vrm.scene.updateMatrixWorld(true);
-        hipsWorldY = bone("hips").getWorldPosition(new THREE.Vector3()).y;
-        frameCamera();
-        resolve();
-      },
-      undefined,
-      reject,
-    );
-  });
+  const loader = new GLTFLoader();
+  loader.register((parser) => new VRMLoaderPlugin(parser));
+  let modelUrl = null;
+  let loadId = 0;
+
+  /** Muat model VRM lalu ganti model lama (kalau ada). Gerakan & ekspresi tetap jalan. */
+  function loadModel(url) {
+    const id = ++loadId;
+    modelUrl = url;
+    return loader.loadAsync(url).then((gltf) => {
+      const next = gltf.userData.vrm;
+      if (id !== loadId) {
+        VRMUtils.deepDispose(next.scene); // sudah diganti pilihan yang lebih baru
+        return;
+      }
+      VRMUtils.removeUnnecessaryVertices(gltf.scene);
+      separateLimbs(next);
+      // combineSkeletons sengaja tidak dipakai: pada model dengan banyak tulang dan
+      // mesh yang memakai subset tulang berbeda (mis. model dari game), indeks tulang
+      // bisa tertukar sehingga rambut ikut terseret tulang kaki saat berjalan.
+      if (next.meta?.metaVersion === "0") VRMUtils.rotateVRM0(next);
+      next.scene.traverse((o) => (o.frustumCulled = false));
+      if (vrm) {
+        rig.remove(vrm.scene);
+        VRMUtils.deepDispose(vrm.scene);
+      }
+      vrm = next;
+      rig.add(vrm.scene);
+      baseYaw = vrm.scene.rotation.y;
+      if (vrm.lookAt) vrm.lookAt.target = lookTarget;
+      hipsRestY = bone("hips").position.y;
+      vrm.scene.updateMatrixWorld(true);
+      hipsWorldY = bone("hips").getWorldPosition(new THREE.Vector3()).y;
+      frameCamera();
+    });
+  }
+  const ready = loadModel(modelPath);
 
   function bone(name) {
     return vrm.humanoid.getNormalizedBoneNode(name);
@@ -185,7 +198,9 @@ export function createAvatar(container) {
     a.waveTimer = Math.max(0, a.waveTimer - dt);
     a.wave = approach(a.wave, a.waveTimer > 0 ? 1 : 0, 7, dt);
     a.phase += dt * Math.PI * 2 * 1.75 * Math.sqrt(c.pace ?? 1); // langkah lebih cepat saat bergegas
-    a.yaw = approach(a.yaw, c.facing * 1.15, 5, dt);
+    // Berjalan: menghadap arah jalan. Selain itu: sudut pandang pilihan di Pengaturan.
+    const yawTarget = c.facing ? c.facing * 1.15 : viewYaw;
+    a.yaw = wrapAngle(a.yaw + wrapAngle(yawTarget - a.yaw) * Math.min(1, dt * 5));
     a.tilt = approach(a.tilt, c.state === "drag" ? clamp(-c.vx * 0.0005, -0.35, 0.35) : 0, 6, dt);
 
     const { walk: w, drag: d, land: l, wave: wv, phase: p } = a;
@@ -247,7 +262,9 @@ export function createAvatar(container) {
     // Kepala mengikuti kursor (dibatasi), mengangguk kecil saat bicara
     let targetYaw = 0;
     let targetPitch = 0;
-    if (c.look && d < 0.5) {
+    // Saat membelakangi layar kepala tidak ikut kursor (lehernya tidak bisa memutar sejauh itu)
+    const follow = clamp(Math.cos(a.yaw) / Math.cos(1.2), 0, 1);
+    if (c.look && d < 0.5 && follow > 0) {
       const head = new THREE.Vector3();
       bone("head").getWorldPosition(head);
       head.project(camera);
@@ -255,8 +272,8 @@ export function createAvatar(container) {
       const hy = ((1 - head.y) / 2) * view.h;
       const dx = c.look.x - hx;
       const dy = c.look.y - hy;
-      targetYaw = clamp((dx / (Math.abs(dx) + 350)) * 0.75 - a.yaw, -0.6, 0.6);
-      targetPitch = clamp((dy / (Math.abs(dy) + 350)) * 0.4, -0.25, 0.3);
+      targetYaw = clamp((dx / (Math.abs(dx) + 350)) * 0.75 - a.yaw, -0.6, 0.6) * follow;
+      targetPitch = clamp((dy / (Math.abs(dy) + 350)) * 0.4, -0.25, 0.3) * follow;
     }
     a.headYaw = approach(a.headYaw, targetYaw * (1 - w * 0.6), 5, dt);
     a.headPitch = approach(a.headPitch, targetPitch, 5, dt);
@@ -330,6 +347,10 @@ export function createAvatar(container) {
       resized = true;
       return view.scale;
     },
+    /** Sudut pandang dalam derajat (0 = menghadap depan, 180 = membelakangi). Diputar halus. */
+    setAngle(degrees) {
+      viewYaw = wrapAngle(THREE.MathUtils.degToRad(Number(degrees) || 0));
+    },
     get framing() {
       return view.framing;
     },
@@ -339,6 +360,10 @@ export function createAvatar(container) {
     /** Model VRM yang dimuat (untuk debug lewat window.__yuna di mode dev). */
     get vrm() {
       return vrm;
+    },
+    /** Ganti model (mis. outfit lain). Tidak memuat ulang kalau sudah model yang sama. */
+    setModel(url) {
+      return url === modelUrl ? Promise.resolve() : loadModel(url);
     },
 
     /**

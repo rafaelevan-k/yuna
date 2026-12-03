@@ -89,14 +89,81 @@ h2 {
   font-size: 20px;
   font-weight: 600;
 }
-section {
-  padding: 22px 0 6px;
-  border-top: 1px solid var(--line);
-  margin-top: 18px;
+h3 {
+  margin: 22px 0 4px;
+  font-size: 15px;
+  font-weight: 600;
 }
-h1 + section {
-  border-top: 0;
-  margin-top: 0;
+section {
+  padding: 26px 0 4px;
+  scroll-margin-top: 56px; /* tidak tertutup menu bagian yang menempel di atas */
+}
+section > .lead {
+  margin-bottom: 12px;
+}
+h3 + .lead {
+  margin: -2px 0 10px;
+}
+h3 + .card {
+  margin-top: 8px;
+}
+
+/* ------------------------------------------------------------------ menu bagian */
+.tabs {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  gap: 6px;
+  margin: 12px -28px 0;
+  padding: 10px 28px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+  overflow-x: auto;
+}
+.tabs a {
+  flex: none;
+  padding: 6px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-decoration: none;
+  transition:
+    background-color 0.2s,
+    color 0.2s;
+}
+.tabs a:hover {
+  color: var(--ink);
+}
+.tabs a[aria-current="true"] {
+  background: var(--tosca-soft);
+  color: var(--tosca);
+}
+.tabs a:focus-visible {
+  outline: 2px solid var(--tosca);
+  outline-offset: 2px;
+}
+
+/* ------------------------------------------------------------------ kartu */
+.card {
+  border-radius: 18px;
+  background: #fdf9f2;
+  box-shadow:
+    3px 3px 10px var(--clay-lo),
+    -3px -3px 10px var(--clay-hi);
+}
+.card > .row {
+  padding: 14px 18px;
+}
+.card > .row + .row {
+  border-top: 1px solid var(--line);
+}
+.card.padded {
+  padding: 4px 18px 16px;
+}
+.card .keys {
+  margin-top: 12px;
 }
 .lead,
 .text p,
@@ -369,7 +436,69 @@ select:focus-visible {
   margin: 0 0 8px;
 }
 .notice {
+  margin-top: 4px;
+}
+
+/* ------------------------------------------------------------------ mulai ulang backend */
+.progress {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
   margin-top: 12px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: var(--paper);
+  font-size: 13px;
+}
+.progress p {
+  margin: 0;
+}
+.progress-icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff;
+}
+.progress[data-kind="busy"] .progress-icon {
+  border: 2.5px solid var(--tosca-soft);
+  border-top-color: var(--tosca);
+  animation: spin 0.8s linear infinite;
+}
+.progress[data-kind="done"] {
+  background: var(--tosca-soft);
+  color: #1d5f55;
+  font-weight: 500;
+}
+.progress[data-kind="done"] .progress-icon {
+  background: var(--tosca);
+}
+.progress[data-kind="done"] .progress-icon::after {
+  content: "✓";
+}
+.progress[data-kind="error"] {
+  background: #f6e0da;
+  color: var(--danger);
+}
+.progress[data-kind="error"] .progress-icon {
+  background: var(--danger);
+}
+.progress[data-kind="error"] .progress-icon::after {
+  content: "!";
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+#restart:disabled {
+  opacity: 0.6;
+  cursor: progress;
 }
 
 /* ------------------------------------------------------------------ shortcut */
@@ -404,7 +533,18 @@ kbd {
   color: var(--ink);
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .progress[data-kind="busy"] .progress-icon {
+    animation-duration: 2.4s;
+  }
+  .tabs a,
   .figure,
   .trail ellipse,
   .segmented label,

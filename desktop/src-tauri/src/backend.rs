@@ -163,6 +163,8 @@ pub fn stop(app: &AppHandle) {
 
 /// Untuk menu tray: matikan backend milik aplikasi ini lalu nyalakan lagi.
 pub fn restart(app: &AppHandle) {
+    // Langsung "starting", supaya backend_status tidak lagi menjawab "ready" lama selama dimatikan
+    set_status(app, "starting");
     let owned = app.state::<Backend>().child.lock().unwrap().is_some();
     stop(app);
     let app2 = app.clone();
