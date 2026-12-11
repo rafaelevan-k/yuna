@@ -59,8 +59,11 @@ export function createSSEParser() {
   };
 }
 
-/** Kirim pesan; onChunk dipanggil untuk setiap potongan jawaban. */
-export async function streamChat(message, onChunk, signal) {
+/**
+ * Kirim pesan; onChunk dipanggil untuk setiap potongan jawaban. onEmotion({ emotion, at }):
+ * ekspresi yang dipilih model, at = posisi huruf di jawaban tempat ekspresi itu mulai.
+ */
+export async function streamChat(message, onChunk, signal, onEmotion) {
   let res;
   try {
     res = await fetch(`${API_BASE}/api/chat/stream`, {
@@ -85,6 +88,13 @@ export async function streamChat(message, onChunk, signal) {
       if (event === "end") return;
       if (event === "error") throw new Error(data);
       if (event === "message") onChunk(data);
+      else if (event === "emotion") {
+        try {
+          onEmotion?.(JSON.parse(data));
+        } catch {
+          // event rusak: abaikan, ekspresi jatuh ke tebakan dari isi jawaban
+        }
+      }
     }
   }
 }

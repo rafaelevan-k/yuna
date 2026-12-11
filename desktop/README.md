@@ -81,6 +81,10 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **Her face follows what she says.** The model starts each answer with a hidden tag such as
+  `[happy]` or `[sad]` (and adds another when her mood changes); the backend strips it from the
+  text and her expression switches as the subtitle reaches that sentence. Models that skip the
+  tag still get an expression guessed from the words.
 - **She learns your name.** The first time she meets you she asks what to call you; type it in the
   bubble. The web app asks the same on its welcome screen, and both use the same name.
 - **She remembers you.** "ingat ya, aku alergi udang" saves a memory, "lupakan soal udang" removes

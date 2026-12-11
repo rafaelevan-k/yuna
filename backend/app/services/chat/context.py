@@ -15,6 +15,7 @@ import platform
 from app.services import profile, rag
 from app.services.chat.budget import estimate_tokens, truncate_to_tokens
 from app.services.chat.intents import is_small_talk, needs_web_search, refers_to_file
+from app.services.chat.emotions import EMOTION_RULE
 from app.services.chat.prompts import ACTIONS_RULE
 from app.services.settings_store import get_persona
 from app.services.web_search import web_search
@@ -43,7 +44,7 @@ def build_system_prompt(mode: str, summary: str = "") -> str:
     persona = with_name(get_persona("coding" if mode == "coding" else "chat"), name)
     prompt = (
         f"{persona}\n{with_name(ACTIONS_RULE.rstrip(), name)}\n\n{profile.prompt_section()}\n\n"
-        f"OS komputer {name}: {platform.system()} {platform.release()}\n\n{CONTEXT_RULES}"
+        f"OS komputer {name}: {platform.system()} {platform.release()}\n\n{CONTEXT_RULES}\n{EMOTION_RULE.rstrip()}"
     )
     if summary:
         prompt += (

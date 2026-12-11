@@ -4,7 +4,7 @@
  * Bicara lewat shortcut tidak memunculkan gelembung sama sekali.
  */
 import { newSession, setName, speech, streamChat, transcribe, userName } from "./api.js";
-import { moodOf } from "./text.js";
+import { emotionCues } from "./text.js";
 
 const ICON = {
   voiceOn:
@@ -164,11 +164,16 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     await onSending?.(true);
 
     let reply = "";
+    const tags = [];
     try {
-      await streamChat(text, (chunk) => (reply += chunk), controller.signal);
-      avatar.setExpression(moodOf(reply), 5);
+      await streamChat(text, (chunk) => (reply += chunk), controller.signal, (tag) => tags.push(tag));
       controller = null;
-      subtitle.say(reply, { speech: voiceOn });
+      // Ekspresi berganti tepat saat subtitle sampai di kalimat yang ditandai model
+      const cues = emotionCues(reply, tags).map(({ emotion, at }) => ({
+        at,
+        run: () => avatar.setExpression(emotion, 6, emotion === "relaxed" ? 0.7 : 1),
+      }));
+      subtitle.say(reply, { speech: voiceOn, cues });
       speak(reply).then((done) => (done === "stopped" ? subtitle.hide() : subtitle.speechEnded(done)));
     } catch (err) {
       if (err.name === "AbortError") subtitle.hide();

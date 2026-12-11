@@ -13,6 +13,23 @@ export function moodOf(text) {
   return "relaxed";
 }
 
+export const EMOTIONS = ["happy", "sad", "angry", "surprised", "relaxed", "neutral"];
+
+/**
+ * Kapan tiap ekspresi dipakai selama subtitle berjalan: [{ emotion, at }] dengan at = 0..1
+ * (bagian jawaban yang sudah tampil). Pakai tag dari model kalau ada; kalau model tidak
+ * memberinya, tebak satu ekspresi dari isi jawaban.
+ */
+export function emotionCues(reply, tags = []) {
+  const len = reply.length || 1;
+  const cues = tags
+    .filter((t) => EMOTIONS.includes(t?.emotion) && Number.isFinite(t.at))
+    .map((t) => ({ emotion: t.emotion, at: Math.min(1, Math.max(0, t.at / len)) }))
+    .sort((a, b) => a.at - b.at);
+  if (!cues.length || cues[0].at > 0.05) cues.unshift({ emotion: moodOf(reply), at: 0 });
+  return cues;
+}
+
 const escape = (s) =>
   s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 

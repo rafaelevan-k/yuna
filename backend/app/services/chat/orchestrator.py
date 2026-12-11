@@ -23,6 +23,7 @@ from app.services.files import file_exists, list_uploaded_files, load_for_prompt
 from app.services.llm import ProviderError, stream_reply
 from app.services.settings_store import SettingsError, get_model_config, get_provider_config, is_auto_compact
 from app.services.chat import learning
+from app.services.chat.emotions import EmotionFilter
 from app.services.chat.recall import handle_memory_command
 from app.services.profile import who
 from app.services.system_actions import handle_command
@@ -233,10 +234,21 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
 
     full_reply = ""
     usage: dict = {}
+    tags = EmotionFilter()  # [happy] dkk. dibuang dari teks, dikirim sebagai event "emotion"
+
+    def emit(parts):
+        nonlocal full_reply
+        for kind, value in parts:
+            if kind == "emotion":
+                yield sse(json.dumps(value), event="emotion")
+            else:
+                full_reply += value
+                yield sse(value)
+
     try:
         for chunk in stream_reply(cfg["provider"], cfg["model"], system, messages, mode, usage=usage):
-            full_reply += chunk
-            yield sse(chunk)
+            yield from emit(tags.feed(chunk))
+        yield from emit(tags.flush())
     except ProviderError as e:
         yield sse(str(e), event="error")
         yield END_EVENT

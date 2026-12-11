@@ -25,6 +25,7 @@ export function createSubtitle({ voice }) {
   let doneAt = 0;
   let hold = HOLD_MS;
   let rendered = "";
+  let cues = []; // [{ at: 0..1, run }] dipanggil saat subtitle sampai di bagian itu
 
   function show() {
     el.hidden = false;
@@ -58,9 +59,14 @@ export function createSubtitle({ voice }) {
    * Tampilkan ucapan Yuna. speech = true: tunggu suaranya lalu ketik mengikuti suara
    * (panggil speechEnded setelah suara selesai). hold = lama tetap tampil setelah selesai (ms).
    */
-  function say(text, { speech = false, hold: holdMs = HOLD_MS } = {}) {
+  function say(text, { speech = false, hold: holdMs = HOLD_MS, cues: newCues = [] } = {}) {
     const clean = plainText(text);
-    if (!clean) return hide();
+    cues = [...newCues].sort((a, b) => a.at - b.at);
+    if (!clean) {
+      cues.forEach((c) => c.run());
+      cues = [];
+      return hide();
+    }
     segs = subtitleSegments(clean);
     timeline = speech ? null : subtitleTimeline(segs); // dengan suara: dibuat saat panjang suaranya diketahui
     audioTime = 0;
@@ -136,8 +142,13 @@ export function createSubtitle({ voice }) {
       const t = clock(now);
       if (t === null) return render("", true);
       if (t < 0) return hide();
-      const { text, done } = subtitleAtTime(segs, timeline, t);
+      const { index, text, done } = subtitleAtTime(segs, timeline, t);
       render(text, false);
+      if (cues.length) {
+        const total = segs.at(-1).start + segs.at(-1).text.length || 1;
+        const progress = done ? 1 : (segs[index].start + text.length) / total;
+        while (cues.length && cues[0].at <= progress) cues.shift().run();
+      }
       if (done) {
         doneAt ||= now;
         if (now - doneAt > hold) el.classList.add("leaving");

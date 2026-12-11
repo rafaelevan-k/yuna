@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatReply, moodOf, plainText, subtitleAtTime, subtitleSegments, subtitleTimeline } from "../text.js";
+import { emotionCues, formatReply, moodOf, plainText, subtitleAtTime, subtitleSegments, subtitleTimeline } from "../text.js";
 
 describe("moodOf", () => {
   it.each([
@@ -59,5 +59,24 @@ describe("subtitles", () => {
     expect(subtitleAtTime(segs, tl, 3.5)).toMatchObject({ index: 0, text: "Satu dua." }); // sudah utuh, masih tampil
     expect(subtitleAtTime(segs, tl, 4.6)).toMatchObject({ index: 1, done: false });
     expect(subtitleAtTime(segs, tl, 11)).toMatchObject({ index: 1, text: "Tiga empat.", done: true });
+  });
+});
+
+describe("emotionCues", () => {
+  it("memakai tag dari model sesuai posisinya", () => {
+    const reply = "Halo! Tapi maaf ya.";
+    expect(emotionCues(reply, [{ emotion: "happy", at: 0 }, { emotion: "sad", at: 6 }])).toEqual([
+      { emotion: "happy", at: 0 },
+      { emotion: "sad", at: 6 / reply.length },
+    ]);
+  });
+  it("menebak dari isi jawaban kalau model tidak memberi tag", () => {
+    expect(emotionCues("Wah, keren banget!")).toEqual([{ emotion: "surprised", at: 0 }]);
+  });
+  it("mengabaikan tag yang tidak dikenal dan menambah tebakan di awal", () => {
+    expect(emotionCues("Aku sedih. Eh tapi seru!", [{ emotion: "dance", at: 0 }, { emotion: "happy", at: 11 }])).toEqual([
+      { emotion: "sad", at: 0 },
+      { emotion: "happy", at: 11 / 24 },
+    ]);
   });
 });
