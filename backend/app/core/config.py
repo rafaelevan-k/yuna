@@ -42,6 +42,7 @@ class Settings(BaseSettings):
     allowed_origins: str = ""
 
     max_upload_mb: int = 20
+    max_avatar_mb: int = 200  # model VRM untuk Yuna Desktop (tekstur bisa besar)
     history_limit: int = 50  # maksimal pesan riwayat yang diambil dari DB
     # Batas token riwayat per request (pengendali biaya). Tetap dibatasi juga oleh
     # batas konteks model; mana yang lebih kecil yang dipakai.
@@ -54,6 +55,10 @@ class Settings(BaseSettings):
     @property
     def uploads_dir(self) -> Path:
         return self.data_dir / "uploads"
+
+    @property
+    def avatars_dir(self) -> Path:
+        return self.data_dir / "avatars"
 
     @property
     def tts_dir(self) -> Path:
@@ -77,7 +82,7 @@ class Settings(BaseSettings):
         return set(DEFAULT_ORIGINS + extra)
 
     def ensure_dirs(self) -> None:
-        for d in (self.data_dir, self.uploads_dir, self.tts_dir, self.rag_dir):
+        for d in (self.data_dir, self.uploads_dir, self.avatars_dir, self.tts_dir, self.rag_dir):
             d.mkdir(parents=True, exist_ok=True)
 
 

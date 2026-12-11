@@ -3,6 +3,10 @@
  * Semua gerakan dibuat procedural dari rig humanoid VRM: idle (napas, goyang),
  * jalan, menggantung saat dipegang, mendarat, melambai, kepala & mata mengikuti
  * kursor, ekspresi, kedip, dan gerak mulut (lip sync).
+ *
+ * Gaya tampilan ("3d" | "2.5d"): 3D memakai kamera perspektif dan Yuna menoleh penuh ke arah
+ * jalannya. 2.5D memakai kamera ortografis (tanpa perspektif, terlihat datar seperti karakter
+ * anime), cahaya lebih rata, dan badannya tetap hampir menghadap ke depan saat berjalan.
  */
 import * as THREE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -67,8 +71,12 @@ export function createAvatar(container, modelPath) {
   const gl = renderer.getContext();
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(FOV, view.w / view.h, 0.05, 30);
-  scene.add(new THREE.AmbientLight(0xffffff, 0.95));
+  const perspCamera = new THREE.PerspectiveCamera(FOV, view.w / view.h, 0.05, 30);
+  const orthoCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 30);
+  let camera = perspCamera;
+  let style = "3d";
+  const ambient = new THREE.AmbientLight(0xffffff, 0.95);
+  scene.add(ambient);
   const key = new THREE.DirectionalLight(0xffffff, 2.1);
   key.position.set(1, 2.2, 2);
   scene.add(key);
@@ -166,7 +174,10 @@ export function createAvatar(container, modelPath) {
     rig.position.copy(offset);
     const dist = viewH / 2 / Math.tan(THREE.MathUtils.degToRad(FOV / 2));
     const centerY = bottom + viewH / 2;
-    camera.aspect = view.w / view.h;
+    if (camera.isOrthographicCamera) {
+      const halfW = (viewH / 2) * (view.w / view.h);
+      Object.assign(camera, { left: -halfW, right: halfW, top: viewH / 2, bottom: -viewH / 2 });
+    } else camera.aspect = view.w / view.h;
     camera.updateProjectionMatrix();
     camBase.set(0, centerY, dist);
     camTarget.set(0, centerY, 0);
@@ -199,7 +210,8 @@ export function createAvatar(container, modelPath) {
     a.wave = approach(a.wave, a.waveTimer > 0 ? 1 : 0, 7, dt);
     a.phase += dt * Math.PI * 2 * 1.75 * Math.sqrt(c.pace ?? 1); // langkah lebih cepat saat bergegas
     // Berjalan: menghadap arah jalan. Selain itu: sudut pandang pilihan di Pengaturan.
-    const yawTarget = c.facing ? c.facing * 1.15 : viewYaw;
+    // 2.5D: hanya sedikit menyerong supaya tetap terlihat seperti gambar yang menghadap kamu.
+    const yawTarget = c.facing ? c.facing * (style === "2.5d" ? 0.35 : 1.15) : viewYaw;
     a.yaw = wrapAngle(a.yaw + wrapAngle(yawTarget - a.yaw) * Math.min(1, dt * 5));
     a.tilt = approach(a.tilt, c.state === "drag" ? clamp(-c.vx * 0.0005, -0.35, 0.35) : 0, 6, dt);
 
@@ -314,7 +326,11 @@ export function createAvatar(container, modelPath) {
     }
 
     // Mata mengikuti kursor
-    if (c.look) {
+    if (c.look && camera.isOrthographicCamera) {
+      // Tanpa perspektif: titik di layar tepat di depan wajah, sejauh kamera
+      lookTarget.position.set((c.look.x / view.w) * 2 - 1, -(c.look.y / view.h) * 2 + 1, 0).unproject(camera);
+      lookTarget.position.z = camera.position.z;
+    } else if (c.look) {
       const ndc = new THREE.Vector3((c.look.x / view.w) * 2 - 1, -(c.look.y / view.h) * 2 + 1, 0.5).unproject(camera);
       const dir = ndc.sub(camera.position).normalize();
       lookTarget.position.copy(camera.position).addScaledVector(dir, camera.position.z);
@@ -360,6 +376,19 @@ export function createAvatar(container, modelPath) {
     /** Model VRM yang dimuat (untuk debug lewat window.__yuna di mode dev). */
     get vrm() {
       return vrm;
+    },
+    /** Gaya tampilan: "3d" (perspektif) atau "2.5d" (ortografis, datar, tetap menghadap depan). */
+    setStyle(kind) {
+      const next = kind === "2.5d" ? "2.5d" : "3d";
+      if (next === style) return;
+      style = next;
+      camera = style === "2.5d" ? orthoCamera : perspCamera;
+      ambient.intensity = style === "2.5d" ? 1.3 : 0.95;
+      key.intensity = style === "2.5d" ? 1.2 : 2.1;
+      if (vrm) frameCamera();
+    },
+    get style() {
+      return style;
     },
     /** Ganti model (mis. outfit lain). Tidak memuat ulang kalau sudah model yang sama. */
     setModel(url) {

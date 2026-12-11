@@ -122,3 +122,55 @@ export async function transcribe(blob) {
 export function warmUpSpeech() {
   return fetch(`${API_BASE}/api/stt/warmup`, { method: "POST" }).catch(() => {});
 }
+
+// ------------------------------------------------------------------ model kustom (VRM)
+/** Daftar model yang pernah diupload: [{ id, name, kind, size, created_at }]. */
+export async function listAvatars() {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/avatars`);
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  if (!res.ok) throw await errorFrom(res);
+  return (await res.json()).avatars;
+}
+
+/**
+ * Upload satu model VRM. onProgress(0..1) dipanggil selama file terkirim (pakai XHR karena
+ * fetch belum bisa melaporkan progres upload). Return entri model yang tersimpan.
+ */
+export function uploadAvatar({ name, kind, file }, onProgress = () => {}) {
+  const form = new FormData();
+  form.append("name", name);
+  form.append("kind", kind);
+  form.append("file", file, file.name);
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `${API_BASE}/api/avatars`);
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
+    xhr.onerror = () => reject(new Error(OFFLINE));
+    xhr.onload = () => {
+      let data = {};
+      try {
+        data = JSON.parse(xhr.responseText || "{}");
+      } catch {
+        // respons bukan JSON
+      }
+      if (xhr.status >= 200 && xhr.status < 300) return resolve(data);
+      const detail = Array.isArray(data?.detail) ? data.detail.map((d) => d.msg).join(", ") : data?.detail;
+      reject(new Error(detail || `Server error (${xhr.status})`));
+    };
+    xhr.send(form);
+  });
+}
+
+export async function deleteAvatar(id) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/avatars/${encodeURIComponent(id)}`, { method: "DELETE" });
+  } catch {
+    throw new Error(OFFLINE);
+  }
+  if (!res.ok && res.status !== 404) throw await errorFrom(res);
+}

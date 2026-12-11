@@ -17,18 +17,34 @@ import "./style.css";
 import { createAvatar } from "./avatar.js";
 import { createBrain } from "./brain.js";
 import { createChat } from "./chat.js";
-import { warmUpSpeech } from "./api.js";
+import { API_BASE, warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
-import { OUTFITS, loadPrefs } from "./prefs.js";
+import { DEFAULT_PREFS, loadPrefs, modelSource } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
 import { createSubtitle } from "./subtitle.js";
 import { createVoice } from "./voice.js";
 
 const container = document.getElementById("yuna");
-const avatar = createAvatar(container, OUTFITS[loadPrefs().outfit].model);
+const desktop = await createDesktop();
+/**
+ * Model kustom dilayani backend. Saat Yuna baru menyala backend sering belum siap, jadi
+ * dia tampil dulu dengan model bawaan lalu berganti begitu backend "ready" (lihat onBackend).
+ */
+const DEFAULT_MODEL = modelSource(DEFAULT_PREFS, API_BASE);
+const firstSource = modelSource(loadPrefs(), API_BASE);
+const backendUp = firstSource.custom && (await desktop.backendStatus().catch(() => "")) === "ready";
+const firstModel = firstSource.custom && !backendUp ? DEFAULT_MODEL : firstSource;
+const avatar = createAvatar(container, firstModel.url);
+avatar.setStyle(firstModel.kind);
+/** Model kustom gagal dimuat (mis. sudah dihapus): kembali ke model bawaan. */
+const avatarReady = avatar.ready.catch((err) => {
+  if (!firstModel.custom) throw err;
+  console.error("Model kustom gagal dimuat, memakai model bawaan:", err);
+  avatar.setStyle(DEFAULT_MODEL.kind);
+  return avatar.setModel(DEFAULT_MODEL.url);
+});
 const voice = createVoice();
 const brain = createBrain({ width: innerWidth });
-const desktop = await createDesktop();
 const subtitle = createSubtitle({ voice });
 const recorder = createRecorder();
 const chat = createChat({
@@ -53,8 +69,21 @@ function applyPrefs(next = prefs) {
   avatar.setView({ framing: prefs.framing, scale: prefs.scale, maxHeight: innerHeight });
   container.style.width = `${avatar.width}px`;
   container.style.height = `${avatar.height}px`;
-  if (avatar.loaded)
-    avatar.setModel(OUTFITS[prefs.outfit].model).catch((err) => console.error("Outfit gagal dimuat:", err));
+  if (avatar.loaded) applyModel();
+}
+
+let modelBackendReady = backendUp;
+function applyModel() {
+  const source = modelSource(prefs, API_BASE);
+  if (source.custom && !modelBackendReady) return; // menunggu backend, lihat onBackend
+  avatar.setStyle(source.kind);
+  avatar.setModel(source.url).catch((err) => {
+    console.error("Model gagal dimuat:", err);
+    if (!source.custom) return;
+    avatar.setStyle(DEFAULT_MODEL.kind);
+    avatar.setModel(DEFAULT_MODEL.url).catch(() => {});
+    chat.peek("Model kustomnya gagal dimuat, aku pakai baju bawaan dulu ya.", 6000);
+  });
 }
 applyPrefs();
 desktop.on("prefs", applyPrefs);
@@ -195,6 +224,10 @@ let greeted = false;
 function onBackend(status) {
   if (status === "starting") return;
   if (status === "ready") {
+    if (!modelBackendReady) {
+      modelBackendReady = true;
+      applyModel(); // model kustom baru bisa diambil sekarang
+    }
     if (greeted) return;
     greeted = true;
     warmUpSpeech();
@@ -266,7 +299,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-avatar.ready
+avatarReady
   .then(() => {
     requestAnimationFrame(frame);
     desktop.on("backend", onBackend);

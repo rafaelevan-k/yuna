@@ -1,6 +1,6 @@
 /**
  * Jendela Pengaturan Yuna Desktop.
- *  - Penampilan: outfit, seluruh / setengah badan, ukuran, sudut pandang
+ *  - Penampilan: outfit, seluruh / setengah badan, ukuran, sudut pandang, model kustom (upload VRM)
  *  - Gerakan: jalan-jalan / diam, kecepatan jalan
  *  - Otak AI: penyedia, model, API key, dan persona per mode (sama dengan web app, lewat backend)
  *  - Sistem: tampil / sembunyi, mulai bersama Windows, shortcut, mulai ulang backend, buka web app
@@ -9,8 +9,9 @@ import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
 import "@fontsource/onest/600.css";
 import "./settings.css";
-import { API_BASE } from "../api.js";
-import { loadPrefs, savePrefs } from "../prefs.js";
+import { API_BASE, deleteAvatar, listAvatars, uploadAvatar } from "../api.js";
+import { CUSTOM_PREFIX, DEFAULT_PREFS, isCustomOutfit, loadPrefs, savePrefs } from "../prefs.js";
+import { AVATAR_KINDS, vrmProblem } from "../vrm.js";
 
 const isTauri = "__TAURI_INTERNALS__" in window;
 const tauri = isTauri
@@ -71,7 +72,7 @@ function updatePrefs(patch) {
 $("roam").checked = prefs.roam;
 for (const radio of document.querySelectorAll('input[name="outfit"]')) {
   radio.checked = radio.value === prefs.outfit;
-  radio.addEventListener("change", () => updatePrefs({ outfit: radio.value }));
+  radio.addEventListener("change", () => updatePrefs({ outfit: radio.value, kind: "3d" }));
 }
 for (const radio of document.querySelectorAll('input[name="framing"]')) {
   radio.checked = radio.value === prefs.framing;
@@ -98,6 +99,202 @@ $("angle-reset").addEventListener("click", () => {
 });
 $("visible").addEventListener("change", (e) => call("set_yuna_visible", { visible: e.target.checked }));
 renderStage();
+
+// ------------------------------------------------------------------ model kustom
+/**
+ * Model VRM yang diupload disimpan backend (data/avatars), jadi cukup diupload sekali.
+ * Memilih model kustom = outfit "custom:<id>" + jenisnya (2.5D / 3D) di preferensi.
+ */
+const avatarList = $("avatar-list");
+const avatarForm = $("avatar-form");
+const avatarFile = $("avatar-file");
+let avatars = [];
+
+const sizeText = (bytes) =>
+  bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toLocaleString("id-ID", { maximumFractionDigits: 1 })} MB`
+    : `${Math.ceil(bytes / 1024)} KB`;
+
+function useOutfit(outfit, kind = "3d") {
+  updatePrefs({ outfit, kind });
+  for (const radio of document.querySelectorAll('input[name="outfit"]')) radio.checked = radio.value === outfit;
+}
+
+async function loadAvatars() {
+  try {
+    avatars = await listAvatars();
+  } catch {
+    $("avatars-offline").hidden = false;
+    $("avatars-panel").hidden = true;
+    return;
+  }
+  $("avatars-offline").hidden = true;
+  $("avatars-panel").hidden = false;
+  // Model terpilih sudah dihapus (mis. dari jendela lain): kembali ke outfit bawaan
+  if (isCustomOutfit(prefs.outfit) && !avatars.some((a) => CUSTOM_PREFIX + a.id === prefs.outfit))
+    useOutfit(DEFAULT_PREFS.outfit);
+  renderAvatars();
+}
+
+function renderAvatars() {
+  avatarList.replaceChildren(...avatars.map(avatarItem));
+  $("avatar-empty").hidden = avatars.length > 0;
+}
+
+/** Satu baris model: pilih (radio, satu grup dengan outfit bawaan), nama, jenis, ukuran, hapus. */
+function avatarItem(avatar) {
+  const value = CUSTOM_PREFIX + avatar.id;
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  const li = el("li");
+  const label = el("label");
+  const radio = el("input", { type: "radio", name: "outfit", value, checked: prefs.outfit === value });
+  radio.addEventListener("change", () => {
+    useOutfit(value, avatar.kind);
+    setStatus($("avatar-list-status"), `Yuna sekarang memakai model "${avatar.name}".`);
+  });
+  label.append(
+    radio,
+    el("span", { className: "name", textContent: avatar.name }),
+    el("span", { className: "badge", textContent: AVATAR_KINDS[avatar.kind]?.label ?? avatar.kind }),
+    el("span", { className: "meta", textContent: sizeText(avatar.size) }),
+  );
+
+  const remove = el("button", { type: "button", className: "link", textContent: "Hapus" });
+  remove.setAttribute("aria-label", `Hapus model ${avatar.name}`);
+  const yes = el("button", { type: "button", className: "danger", textContent: "Ya, hapus" });
+  const no = el("button", { type: "button", className: "secondary", textContent: "Batal" });
+  const actions = el("div", { className: "actions" });
+  actions.append(yes, no);
+  const confirm = el("div", { className: "confirm", hidden: true });
+  confirm.append(
+    el("p", {
+      textContent: `Hapus model "${avatar.name}"? Filenya ikut terhapus dari komputer ini, jadi perlu diupload lagi kalau ingin memakainya.`,
+    }),
+    actions,
+  );
+
+  remove.addEventListener("click", () => {
+    confirm.hidden = false;
+    no.focus();
+  });
+  no.addEventListener("click", () => {
+    confirm.hidden = true;
+    remove.focus();
+  });
+  yes.addEventListener("click", async () => {
+    yes.disabled = true;
+    try {
+      await deleteAvatar(avatar.id);
+      avatars = avatars.filter((a) => a.id !== avatar.id);
+      if (prefs.outfit === value) useOutfit(DEFAULT_PREFS.outfit);
+      renderAvatars();
+      setStatus($("avatar-list-status"), `Model "${avatar.name}" dihapus.`);
+    } catch (err) {
+      yes.disabled = false;
+      setStatus($("avatar-list-status"), err.message, true);
+    }
+  });
+  li.append(label, remove, confirm);
+  return li;
+}
+
+const avatarKind = () => document.querySelector('input[name="avatar-kind"]:checked')?.value ?? null;
+
+/** Langkah upload: pilih jenis (2.5D / 3D) dulu, baru nama dan file muncul. */
+function showAvatarForm(open) {
+  avatarForm.reset();
+  avatarForm.hidden = !open;
+  $("avatar-add").hidden = open;
+  $("avatar-details").hidden = true;
+  $("avatar-progress").hidden = true;
+  $("avatar-kind-hint").textContent = "Pilih dulu jenisnya, lalu isi nama dan pilih file.";
+  renderFileName();
+  setStatus($("avatar-status"), "");
+  if (open) avatarForm.querySelector('input[name="avatar-kind"]').focus();
+}
+
+function renderFileName() {
+  const file = avatarFile.files?.[0];
+  $("avatar-file-name").textContent = file ? `${file.name} (${sizeText(file.size)})` : "Belum ada file dipilih";
+  $("avatar-file-name").classList.toggle("chosen", Boolean(file));
+}
+
+$("avatar-add").addEventListener("click", () => {
+  setStatus($("avatar-list-status"), "");
+  showAvatarForm(true);
+});
+$("avatar-cancel").addEventListener("click", () => {
+  showAvatarForm(false);
+  $("avatar-add").focus();
+});
+$("avatars-retry").addEventListener("click", loadAvatars);
+
+for (const radio of document.querySelectorAll('input[name="avatar-kind"]')) {
+  radio.addEventListener("change", () => {
+    const first = $("avatar-details").hidden;
+    $("avatar-details").hidden = false;
+    $("avatar-kind-hint").textContent = AVATAR_KINDS[radio.value].hint;
+    if (first) $("avatar-name").focus();
+  });
+}
+
+// File yang bukan VRM langsung ditolak di sini, sebelum ada yang dikirim ke backend
+avatarFile.addEventListener("change", async () => {
+  const file = avatarFile.files?.[0];
+  setStatus($("avatar-status"), "");
+  if (file) {
+    const problem = await vrmProblem(file);
+    if (problem) {
+      avatarFile.value = "";
+      setStatus($("avatar-status"), `${problem} "${file.name}" tidak dipakai.`, true);
+    }
+  }
+  renderFileName();
+});
+
+avatarForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const kind = avatarKind();
+  const name = $("avatar-name").value.replace(/\s+/g, " ").trim();
+  const file = avatarFile.files?.[0];
+  if (!kind) return setStatus($("avatar-status"), "Pilih jenis model dulu: 2.5D atau 3D.", true);
+  if (!name) {
+    $("avatar-name").focus();
+    return setStatus($("avatar-status"), "Isi nama model dulu.", true);
+  }
+  if (avatars.some((a) => a.name.toLocaleLowerCase() === name.toLocaleLowerCase()))
+    return setStatus($("avatar-status"), `Sudah ada model bernama "${name}". Pakai nama lain.`, true);
+  const problem = await vrmProblem(file);
+  if (problem) {
+    avatarFile.value = "";
+    renderFileName();
+    return setStatus($("avatar-status"), problem, true);
+  }
+
+  const progress = $("avatar-progress");
+  progress.hidden = false;
+  progress.value = 0;
+  $("avatar-upload").disabled = true;
+  $("avatar-cancel").disabled = true;
+  setStatus($("avatar-status"), "Mengupload…");
+  try {
+    const avatar = await uploadAvatar({ name, kind, file }, (done) => {
+      progress.value = done;
+      setStatus($("avatar-status"), done < 1 ? `Mengupload… ${Math.round(done * 100)}%` : "Memeriksa model…");
+    });
+    avatars = [...avatars, avatar];
+    useOutfit(CUSTOM_PREFIX + avatar.id, avatar.kind);
+    showAvatarForm(false);
+    renderAvatars();
+    setStatus($("avatar-list-status"), `Model "${avatar.name}" tersimpan dan langsung dipakai Yuna.`);
+  } catch (err) {
+    progress.hidden = true;
+    setStatus($("avatar-status"), err.message, true);
+  } finally {
+    $("avatar-upload").disabled = false;
+    $("avatar-cancel").disabled = false;
+  }
+});
 
 // ------------------------------------------------------------------ menu bagian
 // Tandai bagian yang sedang terlihat di menu atas
@@ -162,6 +359,7 @@ tauri?.listen("backend", ({ payload }) => {
     const time = new Date().toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" });
     finishRestart("done", `Selesai! Backend sudah menyala lagi dan siap dipakai (${restartSecs()} detik, pukul ${time}).`);
     loadSettings();
+    loadAvatars();
   } else finishRestart("error", `Backend gagal dinyalakan lagi: ${payload}`);
 });
 
@@ -372,3 +570,4 @@ $("persona-form").addEventListener("submit", async (e) => {
 });
 
 loadSettings();
+loadAvatars();

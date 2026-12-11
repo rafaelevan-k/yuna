@@ -81,6 +81,14 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **Your own models.** In Settings, **Penampilan** → **Model kustom**, click **Upload model**, choose
+  **2.5D** or **3D**, give the model a name and browse for the file. It is stored by the backend in
+  `backend/data/avatars/`, so you upload it once and pick it again from the list any time.
+  Only real VRM files (`.vrm`, VRM 0.x or 1.0, up to 200 MB) are accepted: the app and the backend
+  both check the name and the file contents, and anything else is rejected without being saved.
+  **3D** renders with perspective and turns toward where she walks; **2.5D** renders flat
+  (orthographic, softer light) and keeps facing you while walking. A custom model appears once
+  the backend is up; until then, or if the model was deleted, she wears the built-in outfit.
 
 ## How it works
 
@@ -96,6 +104,7 @@ fails to start, Yuna tells you in a subtitle.
 | `src/prefs.js` | Wandering and size preferences, shared by both windows |
 | `src/chat.js` | The chat bubble for typing, voice toggle, new conversation, and talking with the microphone |
 | `src/subtitle.js` | Yuna's answers as subtitles, typed along with her voice |
+| `src/vrm.js` | Checks that a file is a real VRM before it is uploaded |
 
 Clicks are only caught when the cursor is over Yuna's visible pixels (not the empty box around
 her) or over the chat bubble. Everywhere else, clicks go through to the apps behind her.

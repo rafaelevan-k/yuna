@@ -553,3 +553,146 @@ html {
     transition: none;
   }
 }
+
+/* ------------------------------------------------------------------ model kustom */
+.avatar-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.avatar-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.avatar-list li > label {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.avatar-list input[type="radio"] {
+  flex: none;
+  margin: 0;
+  accent-color: var(--tosca);
+}
+.avatar-list .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.avatar-list .meta {
+  flex: none;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.badge {
+  flex: none;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--tosca-soft);
+  color: var(--tosca);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+.avatar-list .link {
+  align-self: center;
+  color: var(--danger);
+}
+.avatar-list .confirm {
+  flex-basis: 100%;
+}
+.avatar-list li:has(.confirm:not([hidden])) {
+  flex-wrap: wrap;
+}
+.avatar-empty {
+  margin: 12px 0 0;
+}
+#avatar-add {
+  margin-top: 14px;
+}
+#avatar-list-status:empty,
+#avatar-status:empty {
+  display: none;
+}
+#avatar-list-status {
+  margin-top: 8px;
+}
+.avatar-form {
+  margin-top: 14px;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+}
+fieldset.field {
+  border: 0;
+  padding: 0;
+  min-width: 0;
+}
+fieldset.field legend {
+  padding: 0;
+  margin-bottom: 6px;
+}
+input#avatar-name {
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow:
+    inset 2px 2px 5px var(--clay-lo),
+    inset -2px -2px 5px var(--clay-hi);
+}
+.file-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+.file-button {
+  flex: none;
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.file-row:has(input:focus-visible) .file-button {
+  outline: 2px solid var(--tosca);
+  outline-offset: 2px;
+}
+.file-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  color: var(--muted);
+}
+.file-name.chosen {
+  color: var(--ink);
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+#avatar-progress {
+  width: 100%;
+  height: 8px;
+  margin: 4px 0 6px;
+  accent-color: var(--tosca);
+}
+.avatar-form > .status {
+  margin-top: 10px;
+}

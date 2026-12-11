@@ -54,7 +54,7 @@
               <label><input type="radio" name="outfit" value="qipao" /> Qipao</label>
               <label><input type="radio" name="outfit" value="bikini" /> Bikini</label>
             </div>
-            <p class="hint">Yuna langsung ganti baju. Butuh beberapa detik untuk memuat modelnya.</p>
+            <p class="hint">Yuna langsung ganti baju. Butuh beberapa detik untuk memuat modelnya. Model kustom ada di bawah.</p>
           </div>
           <div class="row column">
             <div class="text">
@@ -90,6 +90,54 @@
             </div>
             <p class="hint">Saat berjalan Yuna tetap menghadap arah jalannya, lalu kembali ke sudut ini begitu berhenti.</p>
             <button type="button" id="angle-reset" class="link">Hadap depan lagi</button>
+          </div>
+        </div>
+
+        <h3>Model kustom</h3>
+        <p class="lead">Upload model VRM sendiri sekali saja. Model tersimpan di komputer ini dan bisa dipilih lagi kapan pun.</p>
+        <div class="card padded" id="avatars">
+          <div class="notice" id="avatars-offline" hidden>
+            <p>Backend Yuna belum bisa dihubungi, jadi model kustom belum bisa dimuat atau diupload.</p>
+            <button type="button" id="avatars-retry" class="secondary">Coba lagi</button>
+          </div>
+          <div id="avatars-panel" hidden>
+            <ul class="avatar-list" id="avatar-list" aria-label="Model kustom tersimpan"></ul>
+            <p class="hint avatar-empty" id="avatar-empty">Belum ada model kustom.</p>
+            <p class="status" id="avatar-list-status" role="status"></p>
+            <button type="button" id="avatar-add" class="secondary">Upload model</button>
+
+            <form id="avatar-form" class="avatar-form" novalidate hidden>
+              <fieldset class="field">
+                <legend class="label">Jenis model</legend>
+                <div class="segmented" role="radiogroup" aria-label="Jenis model">
+                  <label><input type="radio" name="avatar-kind" value="2.5d" /> 2.5D</label>
+                  <label><input type="radio" name="avatar-kind" value="3d" /> 3D</label>
+                </div>
+                <p class="hint" id="avatar-kind-hint">Pilih dulu jenisnya, lalu isi nama dan pilih file.</p>
+              </fieldset>
+
+              <div id="avatar-details" hidden>
+                <div class="field">
+                  <label for="avatar-name">Nama</label>
+                  <input id="avatar-name" maxlength="60" autocomplete="off" spellcheck="false" placeholder="mis. Yuna Kimono" />
+                </div>
+                <div class="field">
+                  <span class="label" id="avatar-file-label">File model</span>
+                  <div class="file-row">
+                    <input type="file" id="avatar-file" class="visually-hidden" accept=".vrm" aria-labelledby="avatar-file-label" />
+                    <label for="avatar-file" class="secondary file-button">Browse…</label>
+                    <span class="file-name" id="avatar-file-name">Belum ada file dipilih</span>
+                  </div>
+                  <p class="hint">Hanya file .vrm (VRM 0.x atau 1.0), maksimal 200 MB.</p>
+                </div>
+                <progress id="avatar-progress" max="1" value="0" hidden></progress>
+                <div class="actions">
+                  <button type="submit" id="avatar-upload" class="primary">Upload</button>
+                  <button type="button" id="avatar-cancel" class="secondary">Batal</button>
+                </div>
+              </div>
+              <p class="status" id="avatar-status" role="status"></p>
+            </form>
           </div>
         </div>
       </section>
