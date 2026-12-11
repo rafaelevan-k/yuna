@@ -222,6 +222,18 @@ export async function getProfile() {
   return profile;
 }
 
+/** Briefing pagi { text, weather, schedule, news } (cuaca & berita butuh internet). */
+export async function getBriefing() {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/briefing`);
+  } catch {
+    throw new Error(offline());
+  }
+  if (!res.ok) throw await errorFrom(res);
+  return res.json();
+}
+
 /** Simpan nama panggilan. Return nama yang tersimpan (sudah dirapikan backend). */
 export async function setName(name) {
   let res;

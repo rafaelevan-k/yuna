@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.routes import avatars, chat, profile, reminders, files, projects, screen, sessions, settings, stt, tts
+from app.api.routes import avatars, briefing, chat, profile, reminders, files, projects, screen, sessions, settings, stt, tts
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(chat.router)
@@ -14,6 +14,7 @@ api_router.include_router(screen.router)
 api_router.include_router(avatars.router)
 api_router.include_router(reminders.router)
 api_router.include_router(profile.router)
+api_router.include_router(briefing.router)
 
 
 @api_router.get("/health", tags=["meta"])

@@ -81,6 +81,11 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **Morning briefing.** The first time you use the PC in the morning (05:00 to 12:00, also right
+  after Windows starts) she reads out the weather, today's reminders and a few headlines, once a
+  day. Set the city and news topic in Settings, **Pengingat**, or ask any time in chat: "briefing
+  pagi dong". Weather comes from Open-Meteo (only the city name is sent) and news from DuckDuckGo;
+  your AI model turns it into one spoken greeting, or a template is used when no model is set up.
 - **Call her by name.** Turn on **Panggil dengan "Yuna"** in Settings, **Sistem**. Say "Yuna" and
   she comes over and listens to what you say next, or say it all at once: "Yuna, buka notepad".
   The microphone stays on, but speech is cut into short pieces on this PC and checked by a small

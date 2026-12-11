@@ -13,6 +13,7 @@
  *  - saat idle: duduk di atas jendela aktif atau di lantai, tertidur saat malam / PC lama tidak
  *    dipakai, bergoyang saat Spotify / Apple Music memutar lagu
  *  - wake word (kalau dinyalakan): "Yuna" → datang dan mendengarkan; "Yuna, buka notepad" → langsung dikerjakan
+ *  - briefing pagi: pertama kali PC dipakai pagi hari, Yuna membacakan cuaca, jadwal, dan berita
  */
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
@@ -21,7 +22,7 @@ import "./style.css";
 import { createAvatar } from "./avatar.js";
 import { createBrain, isSleepy } from "./brain.js";
 import { createChat } from "./chat.js";
-import { API_BASE, getProfile, userName, warmUpSpeech } from "./api.js";
+import { API_BASE, getBriefing, getProfile, userName, warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
 import { DEFAULT_PREFS, loadPrefs, modelSource } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
@@ -83,10 +84,10 @@ const wake = createWakeWord({
   },
 });
 
-let wakeBackendReady = false;
+let backendReady = false;
 let wakeFailed = false;
 function applyWake() {
-  const on = prefs.wake && wakeBackendReady; // potongan suara diperiksa backend
+  const on = prefs.wake && backendReady; // potongan suara diperiksa backend
   if (on === wake.on) return;
   wake.set(on).then(
     () => {
@@ -144,7 +145,7 @@ addEventListener("resize", () => {
 });
 brain.setWidth(innerWidth);
 brain.setHeight(innerHeight);
-if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice, subtitle, wake }; // untuk debug di devtools
+if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice, subtitle, wake, readBriefing: () => readBriefing() }; // untuk debug di devtools
 
 /** Posisi kanvas di layar: kaki Yuna di (brain.x, lantai - brain.y). */
 const canvasLeft = () => brain.x - avatar.width / 2;
@@ -271,8 +272,11 @@ desktop.on("talk-cancel", () => {
   } else if (chat.listening === "on") chat.cancelListening();
 });
 
-// ------------------------------------------------------------------ pengingat
-/** Pengingat diucapkan satu per satu, tidak menyela Yuna yang sedang menjawab, mendengar, atau dipegang. */
+// ------------------------------------------------------------------ pengingat & briefing
+/**
+ * Pengingat dan briefing diucapkan satu per satu, tidak menyela Yuna yang sedang menjawab,
+ * mendengar, atau dipegang. Isi antrean = kalimat yang akan diucapkan.
+ */
 const reminderQueue = [];
 let announcing = false;
 
@@ -283,12 +287,12 @@ async function nextReminder() {
     return;
   }
   announcing = true;
-  const reminder = reminderQueue.shift();
+  const line = reminderQueue.shift();
   if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
   avatar.wave(2.5);
   avatar.setExpression("happy", 4);
   try {
-    await chat.announce(reminderLine(reminder, userName()));
+    await chat.announce(line);
   } finally {
     announcing = false;
     if (reminderQueue.length) setTimeout(nextReminder, 1500);
@@ -298,10 +302,46 @@ async function nextReminder() {
 let stopReminders = null;
 function watchReminders() {
   stopReminders ??= startReminders(API_BASE, (reminder) => {
-    reminderQueue.push(reminder);
+    reminderQueue.push(reminderLine(reminder, userName()));
     nextReminder();
   });
 }
+
+/**
+ * Briefing pagi: sekali sehari, saat PC pertama kali dipakai antara 05.00 dan 12.00 (termasuk
+ * saat Yuna baru menyala bersama Windows). Juga bisa diminta dari Pengaturan ("Bacakan sekarang").
+ */
+const BRIEFING_KEY = "yuna_briefing_date";
+const BRIEFING_RETRY_MS = 10 * 60_000;
+let briefingBusy = false;
+let briefingRetryAt = 0;
+
+async function readBriefing() {
+  if (briefingBusy) return false;
+  briefingBusy = true;
+  try {
+    const { text } = await getBriefing();
+    reminderQueue.push(text);
+    nextReminder();
+    return true;
+  } catch (err) {
+    console.warn("briefing:", err);
+    return false;
+  } finally {
+    briefingBusy = false;
+  }
+}
+
+async function maybeBrief(idleSecs) {
+  const now = new Date();
+  const today = now.toDateString();
+  if (!prefs.briefing || !backendReady || chat.naming || idleSecs > 30) return; // kamu belum ada di depan PC
+  if (now.getHours() < 5 || now.getHours() >= 12 || localStorage.getItem(BRIEFING_KEY) === today) return;
+  if (briefingBusy || performance.now() < briefingRetryAt) return;
+  if (await readBriefing()) localStorage.setItem(BRIEFING_KEY, today);
+  else briefingRetryAt = performance.now() + BRIEFING_RETRY_MS;
+}
+desktop.on("briefing-now", () => readBriefing());
 
 // ------------------------------------------------------------------ kegiatan saat idle
 /**
@@ -332,6 +372,7 @@ async function sense() {
     });
     const wasSleeping = brain.sleeping;
     brain.sense({ ledge: s.ledge, perchRect: s.perch, sleepy, music: s.music });
+    maybeBrief(s.idleSecs);
     if (brain.sleeping && !wasSleeping) sleptAt = performance.now();
     // Bangun setelah tidur cukup lama: menguap dulu
     if (wasSleeping && !brain.sleeping && performance.now() - sleptAt > 5 * 60_000 && !chat.busy && !chat.visible) {
@@ -352,7 +393,7 @@ async function onBackend(status) {
   if (status === "starting") return;
   if (status === "ready") {
     watchReminders();
-    wakeBackendReady = true;
+    backendReady = true;
     applyWake();
     if (!modelBackendReady) {
       modelBackendReady = true;

@@ -243,6 +243,38 @@
             </form>
           </div>
         </div>
+
+        <h3>Briefing pagi</h3>
+        <p class="lead">
+          Saat kamu pertama kali memakai PC di pagi hari (05.00 sampai 12.00), Yuna membacakan cuaca, pengingatmu hari
+          ini, dan berita singkat. Bisa juga diminta kapan saja lewat chat: "briefing pagi dong".
+        </p>
+        <div class="card">
+          <div class="row">
+            <div class="text">
+              <label for="briefing">Bacakan briefing pagi</label>
+              <p id="briefing-hint">Sekali sehari. Cuaca dan berita butuh internet; bagian yang gagal dilewati.</p>
+            </div>
+            <input type="checkbox" id="briefing" class="switch" aria-describedby="briefing-hint" />
+          </div>
+          <form id="briefing-form" class="row column" novalidate>
+            <div class="field">
+              <label for="briefing-city">Kota untuk cuaca</label>
+              <input id="briefing-city" maxlength="60" autocomplete="address-level2" placeholder="mis. Bandung" aria-describedby="briefing-city-hint" />
+              <p class="hint" id="briefing-city-hint">Kosongkan kalau tidak perlu cuaca. Hanya nama kota yang dikirim ke Open-Meteo.</p>
+            </div>
+            <div class="field">
+              <label for="briefing-topic">Topik berita</label>
+              <input id="briefing-topic" maxlength="60" autocomplete="off" placeholder="mis. teknologi, sepak bola" aria-describedby="briefing-topic-hint" />
+              <p class="hint" id="briefing-topic-hint">Kosongkan untuk berita umum Indonesia.</p>
+            </div>
+            <div class="actions">
+              <button type="submit" id="briefing-save" class="primary">Simpan</button>
+              <button type="button" id="briefing-now" class="secondary">Bacakan sekarang</button>
+              <p class="status" id="briefing-status" role="status"></p>
+            </div>
+          </form>
+        </div>
       </section>
 
       <section id="memory" aria-labelledby="h-memory">

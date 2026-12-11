@@ -7,6 +7,7 @@ Memori jangka panjang Yuna tentang penggunanya (data/profile.json):
   perintah ("ingat ya, aku alergi udang"), dipelajari otomatis dari obrolan (lihat chat/learning.py,
   bisa dimatikan), atau ditulis sendiri di Pengaturan.
 - auto_learn: apakah Yuna boleh mencatat fakta sendiri dari obrolan.
+- city, news_topic: untuk briefing pagi (cuaca di kota itu, berita soal topik itu).
 
 Semua tetap di komputer ini, sama seperti riwayat chat.
 """
@@ -20,6 +21,8 @@ from datetime import datetime
 from app.core.config import get_settings
 
 NAME_MAX = 30
+CITY_MAX = 60
+TOPIC_MAX = 60
 FACT_MAX = 300
 MAX_FACTS = 200
 FALLBACK_NAME = "Kak"  # sebelum pengguna mengisi namanya
@@ -51,7 +54,14 @@ def _read() -> dict:
     facts = [f for f in data.get("facts") or [] if isinstance(f, dict) and f.get("id") and f.get("text")]
     name = data.get("name") if isinstance(data.get("name"), str) else ""
     auto = data.get("auto_learn")
-    return {"name": name, "facts": facts, "auto_learn": auto if isinstance(auto, bool) else True}
+    text = lambda key: data.get(key) if isinstance(data.get(key), str) else ""  # noqa: E731
+    return {
+        "name": name,
+        "facts": facts,
+        "auto_learn": auto if isinstance(auto, bool) else True,
+        "city": text("city"),
+        "news_topic": text("news_topic"),
+    }
 
 
 def _write(data: dict) -> None:
@@ -183,6 +193,26 @@ def set_auto_learn(enabled: bool) -> None:
     with _lock:
         data = _read()
         data["auto_learn"] = bool(enabled)
+        _write(data)
+
+
+def _clean_short(raw: str | None, limit: int, label: str) -> str:
+    value = " ".join((raw or "").split())
+    if len(value) > limit:
+        raise ProfileError(f"{label} maksimal {limit} karakter.")
+    if value and not re.fullmatch(r"[\w .,'()\-]+", value):
+        raise ProfileError(f"{label} hanya boleh berisi huruf, angka, spasi, dan tanda baca sederhana.")
+    return value
+
+
+def set_briefing(city: str | None = None, news_topic: str | None = None) -> None:
+    """Kota untuk cuaca dan topik berita briefing pagi ("" = tidak dipakai / berita umum)."""
+    with _lock:
+        data = _read()
+        if city is not None:
+            data["city"] = _clean_short(city, CITY_MAX, "Nama kota")
+        if news_topic is not None:
+            data["news_topic"] = _clean_short(news_topic, TOPIC_MAX, "Topik berita")
         _write(data)
 
 

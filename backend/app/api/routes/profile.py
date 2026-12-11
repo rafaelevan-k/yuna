@@ -11,6 +11,8 @@ FactId = Path(..., pattern=r"^[0-9a-f]{32}$")
 class ProfilePatch(BaseModel):
     name: str | None = Field(None, max_length=100)
     auto_learn: bool | None = None
+    city: str | None = Field(None, max_length=200)
+    news_topic: str | None = Field(None, max_length=200)
 
 
 class FactBody(BaseModel):
@@ -23,7 +25,7 @@ def _error(e: profile.ProfileError):
 
 @router.get("")
 def read_profile():
-    """{name, facts, auto_learn}. name "" = belum diisi (tampilkan perkenalan)."""
+    """{name, facts, auto_learn, city, news_topic}. name "" = belum diisi (tampilkan perkenalan)."""
     return profile.public_profile()
 
 
@@ -34,6 +36,8 @@ def update_profile(patch: ProfilePatch):
             profile.set_name(patch.name)
         if patch.auto_learn is not None:
             profile.set_auto_learn(patch.auto_learn)
+        if patch.city is not None or patch.news_topic is not None:
+            profile.set_briefing(patch.city, patch.news_topic)
     except profile.ProfileError as e:
         raise _error(e)
     return profile.public_profile()

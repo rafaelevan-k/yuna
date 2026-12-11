@@ -15,7 +15,7 @@ def fresh():
 
 def test_new_user_has_no_name_and_is_called_kak(client, fresh):
     body = client.get("/api/profile").json()
-    assert body == {"name": "", "facts": [], "auto_learn": True}
+    assert body == {"name": "", "facts": [], "auto_learn": True, "city": "", "news_topic": ""}
     assert profile.who() == "Kak"
     assert "belum memberi tahu namanya" in build_system_prompt("chat")
 

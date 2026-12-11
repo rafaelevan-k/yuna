@@ -114,6 +114,10 @@ def handle_command(message: str, session_id: str | None = None) -> str | None:
         return reply
     if (reply := handle_reminder_command(message)) is not None:
         return reply
+    from app.services.briefing import handle_briefing_command  # import di sini: briefing → llm → prompts → modul ini
+
+    if (reply := handle_briefing_command(message)) is not None:
+        return reply
     return handle_open_command(message, session_id) or handle_play_command(message, session_id)
 
 

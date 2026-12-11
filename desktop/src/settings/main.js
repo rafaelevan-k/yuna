@@ -73,7 +73,7 @@ function updatePrefs(patch) {
 }
 
 $("roam").checked = prefs.roam;
-for (const id of ["perch", "sleep", "dance", "wake"]) {
+for (const id of ["perch", "sleep", "dance", "wake", "briefing"]) {
   $(id).checked = prefs[id];
   $(id).addEventListener("change", (e) => updatePrefs({ [id]: e.target.checked }));
 }
@@ -444,6 +444,8 @@ async function loadMemory() {
   if (document.activeElement !== $("user-name")) $("user-name").value = profile.name;
   $("auto-learn").checked = profile.auto_learn;
   if (profile.name) localStorage.setItem("yuna_user_name", profile.name);
+  for (const [id, key] of [["briefing-city", "city"], ["briefing-topic", "news_topic"]])
+    if (document.activeElement !== $(id)) $(id).value = profile[key];
   facts = profile.facts;
   renderFacts();
 }
@@ -534,6 +536,31 @@ $("name-form").addEventListener("submit", async (e) => {
   } finally {
     $("name-save").disabled = false;
   }
+});
+
+// ------------------------------------------------------------------ briefing pagi
+$("briefing-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("briefing-save").disabled = true;
+  try {
+    const profile = await api("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ city: $("briefing-city").value, news_topic: $("briefing-topic").value }),
+    });
+    $("briefing-city").value = profile.city;
+    $("briefing-topic").value = profile.news_topic;
+    setStatus($("briefing-status"), "Tersimpan.");
+  } catch (err) {
+    setStatus($("briefing-status"), errorText(err), true);
+  } finally {
+    $("briefing-save").disabled = false;
+  }
+});
+$("briefing-now").addEventListener("click", () => {
+  if (!tauri) return setStatus($("briefing-status"), "Hanya bisa dari aplikasi Yuna Desktop.", true);
+  tauri.emit("briefing-now");
+  setStatus($("briefing-status"), "Yuna sedang menyiapkan briefing…");
 });
 
 $("auto-learn").addEventListener("change", async (e) => {
