@@ -12,22 +12,28 @@ import threading
 from pathlib import Path
 
 from app.core.config import get_settings
+from app.services.profile import who
 
 logger = logging.getLogger(__name__)
 
 MAX_AUDIO_BYTES = 15 * 1024 * 1024  # ~ beberapa menit audio webm/opus
 
-# Kata yang sering dipakai Revs: diberikan ke Whisper sebagai contoh konteks supaya
+# Kata yang sering dipakai: diberikan ke Whisper sebagai contoh konteks supaya
 # nama dan perintah ini lebih sering dikenali dengan ejaan yang benar. Judul lagu berbahasa
 # Inggris sengaja ikut dicontohkan supaya judul asing tetap ditulis dalam bahasa Inggris
 # ("Risk It All", bukan "Rizkytol"), walaupun bahasa utamanya Indonesia.
 VOCABULARY_PROMPT = (
-    "Yuna, tolong bukain notepad dong. Revs lagi ngoding pakai VS Code. "
+    "Yuna, tolong bukain notepad dong. {nama} lagi ngoding pakai VS Code. "
     "Yuna, lihat layarku, ini error apa? Buka folder Downloads. "
     "Putar lagu Shape of You di Spotify. Setel lagu Die With A Smile by Bruno Mars. "
     "Puterin lagu Hati-Hati di Jalan di YouTube. Play Blinding Lights di Apple Music. "
-    "Oke Revs, aku dengerin kok."
+    "Oke {nama}, aku dengerin kok."
 )
+
+
+def vocabulary_prompt() -> str:
+    """Contoh kalimat untuk Whisper, dengan nama panggilan pengguna supaya ejaannya dikenali."""
+    return VOCABULARY_PROMPT.replace("{nama}", who())
 
 
 def _add_cuda_dll_dirs() -> None:
@@ -111,7 +117,7 @@ def transcribe(audio: bytes, suffix: str = ".webm") -> str:
                 beam_size=5,
                 vad_filter=True,  # buang jeda hening di awal/akhir
                 condition_on_previous_text=False,
-                initial_prompt=VOCABULARY_PROMPT,
+                initial_prompt=vocabulary_prompt(),
             )
             return " ".join(s.text.strip() for s in segments).strip()
         except Exception as e:

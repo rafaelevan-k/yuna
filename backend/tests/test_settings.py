@@ -116,7 +116,9 @@ def test_persona_defaults_and_custom(client):
     body = client.get("/api/settings").json()
     assert body["persona"] == {"chat": "", "coding": ""}
     assert body["persona_defaults"]["chat"] == DEFAULT_PERSONAS["chat"]
-    assert DEFAULT_PERSONAS["chat"] in build_system_prompt("chat")
+    prompt = build_system_prompt("chat")
+    assert DEFAULT_PERSONAS["chat"].replace("{nama}", "Revs") in prompt
+    assert "{nama}" not in prompt
 
     r = client.post("/api/settings", json={"persona": {"chat": "  Kamu Yuna versi kalem.  "}})
     assert r.status_code == 200
@@ -124,7 +126,7 @@ def test_persona_defaults_and_custom(client):
     prompt = build_system_prompt("chat")
     assert prompt.startswith("Kamu Yuna versi kalem.")
     assert "Jangan pernah berpura-pura" in prompt  # aturan aksi tetap ikut
-    assert DEFAULT_PERSONAS["coding"] in build_system_prompt("coding")  # mode lain tidak berubah
+    assert DEFAULT_PERSONAS["coding"].replace("{nama}", "Revs") in build_system_prompt("coding")  # mode lain tidak berubah
 
 
 def test_persona_reset_and_limits(client):

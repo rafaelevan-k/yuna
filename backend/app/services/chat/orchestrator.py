@@ -22,6 +22,9 @@ from app.services.chat.intents import changes_topic, detect_file_intent, is_foll
 from app.services.files import file_exists, list_uploaded_files, load_for_prompt
 from app.services.llm import ProviderError, stream_reply
 from app.services.settings_store import SettingsError, get_model_config, get_provider_config, is_auto_compact
+from app.services.chat import learning
+from app.services.chat.recall import handle_memory_command
+from app.services.profile import who
 from app.services.system_actions import handle_command
 
 logger = logging.getLogger(__name__)
@@ -183,8 +186,8 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
             return
         yield sse(json.dumps({"attachment": attachment}), event="attachment")
 
-    # 1️⃣ Perintah buka app / path / putar lagu (pesan dengan lampiran selalu membahas file-nya)
-    result = None if attachment else handle_command(message, session_id)
+    # 1️⃣ Perintah memori ("panggil aku …", "ingat ya …"), buka app / path / putar lagu (pesan dengan lampiran selalu membahas file-nya)
+    result = None if attachment else (handle_memory_command(message) or handle_command(message, session_id))
     if result is not None:
         yield from _direct_reply(session_id, mode, message, result)
         return
@@ -195,7 +198,7 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
     if intent and intent.kind == "list":
         files = list_uploaded_files()
         reply = ("File yang sudah diupload:\n" + "\n".join(f"- {f}" for f in files)) if files \
-            else "Belum ada file yang diupload, Revs."
+            else f"Belum ada file yang diupload, {who()}."
         yield from _direct_reply(session_id, mode, message, reply)
         return
 
@@ -253,6 +256,7 @@ def _chat(message: str, mode: str, session_id: str, attachment: str | None = Non
         yield sse(json.dumps(_context_after_reply(session_id, usage, system, messages, full_reply, context_tokens)),
                   event="usage")
         titles.maybe_title_async(session_id, cfg["provider"], cfg["model"])
+        learning.maybe_learn_async(session_id, message, cfg["provider"], cfg["model"])
         if auto_compact:
             compaction.maybe_compact_async(session_id, cfg["provider"], cfg["model"], context_tokens)
     yield END_EVENT

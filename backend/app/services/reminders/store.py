@@ -12,6 +12,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from app.core.config import get_settings
+from app.services.profile import who
 
 MAX_ACTIVE = 200
 TEXT_MAX = 200
@@ -72,7 +73,7 @@ def add_reminder(text: str, due_at: datetime, repeat_minutes: int | None = None)
     with _lock:
         items = _read()
         if len(items) >= MAX_ACTIVE:
-            raise ReminderError(f"Sudah ada {MAX_ACTIVE} pengingat aktif. Hapus beberapa dulu ya, Revs.")
+            raise ReminderError(f"Sudah ada {MAX_ACTIVE} pengingat aktif. Hapus beberapa dulu ya, {who()}.")
         _write([*items, item])
     return item
 

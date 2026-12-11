@@ -40,6 +40,7 @@ along your taskbar and chats in a speech bubble.
 | **Web search** | Recent news, prices and weather, with sources |
 | **File reading** | Text, code, CSV, PDF, Excel and images, attached right to your message |
 | **Project awareness** | Per-session project folders, picked from recent projects or a folder browser |
+| **Long-term memory** | Asks your nickname on first use and remembers what you tell her across all chats; view, edit or delete it in Settings |
 | **Smart history** | Sessions grouped by date, auto-generated titles, rename and delete |
 | **Auto compact** | Older messages are summarized so long chats stay fast and cheap |
 | **Voice** | Edge TTS in Indonesian, or AivisSpeech in Japanese, both free |

@@ -3,7 +3,7 @@
  * diklik); jawaban Yuna selalu tampil sebagai subtitle (subtitle.js) sambil dibacakan (TTS).
  * Bicara lewat shortcut tidak memunculkan gelembung sama sekali.
  */
-import { newSession, speech, streamChat, transcribe } from "./api.js";
+import { newSession, setName, speech, streamChat, transcribe, userName } from "./api.js";
 import { moodOf } from "./text.js";
 
 const ICON = {
@@ -26,7 +26,7 @@ const SCREEN_ASK = "Yuna, lihat layarku.";
  * recorder: perekam mikrofon (recorder.js). onSending(true/false): dipanggil selama menunggu
  * jawaban, dipakai untuk menyembunyikan Yuna dari screenshot "lihat layarku".
  */
-export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, onSending }) {
+export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, onSending, onNamed }) {
   const el = document.getElementById("bubble");
   el.innerHTML = `
     <header>
@@ -51,6 +51,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
 
   let open = false;
   let controller = null;
+  let naming = false; // perkenalan: pesan berikutnya adalah nama panggilan pengguna
   let voiceOn = localStorage.getItem("yuna_desktop_voice") !== "off";
 
   function renderVoice() {
@@ -109,9 +110,49 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     }
   }
 
+  const idlePlaceholder = () => (naming ? "Nama panggilanmu…" : "Ngobrol sama Yuna…");
+
+  /**
+   * Perkenalan pertama: Yuna menanyakan nama panggilan, dan pesan berikutnya (diketik atau
+   * diucapkan) disimpan sebagai nama itu. Setelah itu Yuna memanggilmu dengan nama tersebut.
+   */
+  function askName() {
+    naming = true;
+    input.placeholder = idlePlaceholder();
+    input.maxLength = 30;
+    avatar.wave(2.5);
+    avatar.setExpression("happy", 4);
+    const intro = "Halo! Aku Yuna, asisten pribadimu ✨ Kita kenalan dulu yuk. Kamu mau aku panggil siapa? Ketik namamu di sini ya.";
+    subtitle.say(intro, { hold: 20000 });
+    show();
+  }
+
+  async function submitName(text) {
+    const typed = text.trim();
+    controller = new AbortController(); // sibuk: jangan kirim dua kali
+    try {
+      const name = await setName(typed);
+      naming = false;
+      input.maxLength = 8000;
+      input.placeholder = idlePlaceholder();
+      youEl.hidden = true;
+      avatar.setExpression("happy", 4);
+      avatar.wave(1.5);
+      const hello = `Salam kenal, ${name}! Mulai sekarang aku panggil kamu ${name}. Klik aku atau tekan Ctrl+Shift+Space kalau butuh sesuatu, tahan Ctrl+Alt buat ngomong ya 😊`;
+      subtitle.say(hello, { speech: voiceOn, hold: 8000 });
+      speak(hello).then((done) => (done === "stopped" ? subtitle.hide() : subtitle.speechEnded(done)));
+      onNamed?.(name);
+    } catch (err) {
+      sayError(`${err.message} Coba ketik lagi ya.`);
+    } finally {
+      controller = null;
+    }
+  }
+
   /** heard = teks dari ucapanmu (bicara), ditampilkan kecil di atas subtitle selama Yuna berpikir. */
   async function send(text, { heard = false } = {}) {
     if (controller || !text.trim()) return;
+    if (naming) return submitName(text);
     voice.stop();
     youEl.textContent = text;
     youEl.hidden = false;
@@ -147,7 +188,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     el.dataset.listening = state;
     micBtn.title = state === "on" ? "Selesai bicara" : "Bicara (atau tahan Ctrl+Alt)";
     micBtn.setAttribute("aria-label", state === "on" ? "Selesai bicara" : "Bicara");
-    input.placeholder = state === "on" ? "Aku dengerin…" : state === "busy" ? "Bentar, aku cerna dulu…" : "Ngobrol sama Yuna…";
+    input.placeholder = state === "on" ? "Aku dengerin…" : state === "busy" ? "Bentar, aku cerna dulu…" : idlePlaceholder();
     input.disabled = Boolean(state);
   }
 
@@ -177,7 +218,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
       if (text) send(text, { heard: true });
       else {
         avatar.setExpression("relaxed", 2);
-        subtitle.say("Hmm? Aku nggak dengar apa-apa, Revs. Coba lagi ya.");
+        subtitle.say(`Hmm? Aku nggak dengar apa-apa, ${userName()}. Coba lagi ya.`);
       }
     } catch (err) {
       setListening("");
@@ -224,7 +265,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
       voice.stop();
       newSession();
       youEl.hidden = true;
-      subtitle.say("Oke, kita mulai obrolan baru. Ada apa, Revs?");
+      subtitle.say(`Oke, kita mulai obrolan baru. Ada apa, ${userName()}?`);
       input.focus();
     }
   });
@@ -246,6 +287,10 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     hide,
     peek,
     announce,
+    askName,
+    get naming() {
+      return naming;
+    },
     /** Sedang menunggu jawaban atau mendengarkan: jangan disela pengingat. */
     get busy() {
       return Boolean(controller) || Boolean(listening);

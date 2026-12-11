@@ -18,7 +18,7 @@ import "./style.css";
 import { createAvatar } from "./avatar.js";
 import { createBrain } from "./brain.js";
 import { createChat } from "./chat.js";
-import { API_BASE, warmUpSpeech } from "./api.js";
+import { API_BASE, getProfile, userName, warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
 import { DEFAULT_PREFS, loadPrefs, modelSource } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
@@ -152,7 +152,7 @@ function onClick() {
   if (pokes.length >= 4) {
     pokes.length = 0;
     avatar.setExpression("angry", 2.5);
-    chat.peek("Ih, Revs! Jangan colek-colek terus dong 😤");
+    chat.peek(`Ih, ${userName()}! Jangan colek-colek terus dong 😤`);
     return;
   }
   avatar.setExpression("happy", 2);
@@ -237,7 +237,7 @@ async function nextReminder() {
   avatar.wave(2.5);
   avatar.setExpression("happy", 4);
   try {
-    await chat.announce(reminderLine(reminder));
+    await chat.announce(reminderLine(reminder, userName()));
   } finally {
     announcing = false;
     if (reminderQueue.length) setTimeout(nextReminder, 1500);
@@ -255,7 +255,7 @@ function watchReminders() {
 // ------------------------------------------------------------------ backend
 /** Sapaan pertama menunggu backend siap; kalau gagal dinyalakan, Yuna bilang kenapa. */
 let greeted = false;
-function onBackend(status) {
+async function onBackend(status) {
   if (status === "starting") return;
   if (status === "ready") {
     watchReminders();
@@ -268,7 +268,14 @@ function onBackend(status) {
     warmUpSpeech();
     avatar.wave(2);
     avatar.setExpression("happy", 3);
-    chat.peek("Halo Revs! Klik aku atau tekan Ctrl+Shift+Space kalau butuh sesuatu, tahan Ctrl+Alt buat ngomong ya ✨", 6000);
+    // Pengguna baru: kenalan dulu (Yuna menanyakan nama panggilannya)
+    const profile = await getProfile().catch(() => null);
+    if (profile && !profile.name) {
+      desktop.focus();
+      chat.askName();
+      return;
+    }
+    chat.peek(`Halo ${userName()}! Klik aku atau tekan Ctrl+Shift+Space kalau butuh sesuatu, tahan Ctrl+Alt buat ngomong ya ✨`, 6000);
     return;
   }
   avatar.setExpression("sad", 6);
@@ -340,7 +347,7 @@ avatarReady
     desktop.on("backend", onBackend);
     setTimeout(async () => {
       const status = await desktop.backendStatus().catch(() => "ready");
-      if (status === "starting") chat.peek("Bentar ya Revs, aku lagi nyalain otakku dulu…", 30000);
+      if (status === "starting") chat.peek(`Bentar ya ${userName()}, aku lagi nyalain otakku dulu…`, 30000);
       else onBackend(status);
     }, 600);
   })

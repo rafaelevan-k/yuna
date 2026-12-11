@@ -12,6 +12,7 @@ import SettingsSheet from "@/components/SettingsSheet.vue";
 import TopBar from "@/components/TopBar.vue";
 import WelcomeScreen from "@/components/WelcomeScreen.vue";
 import { useChat } from "@/composables/useChat";
+import { useProfile } from "@/composables/useProfile";
 import { useProject } from "@/composables/useProject";
 import { useSessions } from "@/composables/useSessions";
 import { useSettings } from "@/composables/useSettings";
@@ -112,7 +113,10 @@ async function onDeleteSession(id) {
 }
 
 // ---------------------------------------------------------------- init
+const { loadProfile } = useProfile();
+
 onMounted(async () => {
+  loadProfile();
   refreshSessions();
   await loadHistory();
   await nextTick();

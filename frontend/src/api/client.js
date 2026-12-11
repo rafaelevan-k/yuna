@@ -141,6 +141,11 @@ export const filePreviewUrl = (filename) => mediaUrl(`/api/files/${encodeURIComp
 
 // ------------------------------------------------------------------ settings
 export const getSettings = () => request("/api/settings");
+
+// ------------------------------------------------------------------ profil (nama panggilan & memori)
+/** { name, facts, auto_learn }. name "" = pengguna baru, belum kenalan. */
+export const getProfile = () => request("/api/profile");
+export const saveProfile = (patch) => request("/api/profile", { method: "PATCH", json: patch });
 export const saveSettings = (patch) => request("/api/settings", { method: "POST", json: patch });
 
 // ------------------------------------------------------------------ tts

@@ -3,6 +3,7 @@
  *  - Penampilan: outfit, seluruh / setengah badan, ukuran, sudut pandang, model kustom (upload VRM)
  *  - Gerakan: jalan-jalan / diam, kecepatan jalan
  *  - Pengingat: daftar pengingat aktif, hapus, dan tambah
+ *  - Memori: nama panggilan, ingat otomatis, dan daftar ingatan Yuna (ubah / hapus / tambah)
  *  - Otak AI: penyedia, model, API key, dan persona per mode (sama dengan web app, lewat backend)
  *  - Sistem: tampil / sembunyi, mulai bersama Windows, shortcut, mulai ulang backend, buka web app
  */
@@ -418,6 +419,156 @@ $("reminders-retry").addEventListener("click", loadReminders);
 addEventListener("focus", loadReminders);
 setInterval(() => document.visibilityState === "visible" && loadReminders(), 30_000);
 
+// ------------------------------------------------------------------ memori
+/** Nama panggilan + ingatan jangka panjang Yuna (backend: /api/profile). */
+let facts = [];
+const SOURCE_TEXT = { chat: "dari chat", auto: "dicatat otomatis", manual: "ditulis sendiri" };
+const errorText = (err) => (err.message === "offline" ? "Backend tidak bisa dihubungi." : err.message);
+
+async function loadMemory() {
+  let profile;
+  try {
+    profile = await api("/api/profile");
+  } catch {
+    $("memory-offline").hidden = false;
+    $("memory-panel").hidden = true;
+    return;
+  }
+  $("memory-offline").hidden = true;
+  $("memory-panel").hidden = false;
+  if (document.activeElement !== $("user-name")) $("user-name").value = profile.name;
+  $("auto-learn").checked = profile.auto_learn;
+  if (profile.name) localStorage.setItem("yuna_user_name", profile.name);
+  facts = profile.facts;
+  renderFacts();
+}
+
+function renderFacts() {
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  // Baris yang sedang diedit jangan ditimpa saat daftar dimuat ulang
+  if ($("fact-list").querySelector("input")) return;
+  $("fact-list").replaceChildren(
+    ...facts.map((fact) => {
+      const li = el("li");
+      const text = el("div", { className: "fact" });
+      text.append(fact.text, el("small", { textContent: SOURCE_TEXT[fact.source] ?? "" }));
+      const editBtn = el("button", { type: "button", className: "link", textContent: "Ubah" });
+      const removeBtn = el("button", { type: "button", className: "link remove", textContent: "Hapus" });
+      editBtn.setAttribute("aria-label", `Ubah ingatan: ${fact.text}`);
+      removeBtn.setAttribute("aria-label", `Hapus ingatan: ${fact.text}`);
+
+      editBtn.addEventListener("click", () => {
+        const input = el("input", { value: fact.text, maxLength: 300 });
+        input.setAttribute("aria-label", "Ubah ingatan");
+        const save = el("button", { type: "button", className: "link", textContent: "Simpan" });
+        const cancel = el("button", { type: "button", className: "link", textContent: "Batal" });
+        const finish = () => {
+          li.remove();
+          renderFacts();
+        };
+        save.addEventListener("click", async () => {
+          try {
+            const updated = await api(`/api/profile/facts/${fact.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ text: input.value }),
+            });
+            facts = facts.map((f) => (f.id === fact.id ? updated : f));
+            input.remove();
+            finish();
+            setStatus($("fact-list-status"), "Ingatan diperbarui.");
+          } catch (err) {
+            setStatus($("fact-list-status"), errorText(err), true);
+          }
+        });
+        cancel.addEventListener("click", () => {
+          input.remove();
+          finish();
+        });
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") save.click();
+          if (e.key === "Escape") cancel.click();
+        });
+        li.replaceChildren(input, save, cancel);
+        input.focus();
+      });
+
+      removeBtn.addEventListener("click", async () => {
+        removeBtn.disabled = true;
+        try {
+          await api(`/api/profile/facts/${fact.id}`, { method: "DELETE" });
+          facts = facts.filter((f) => f.id !== fact.id);
+          renderFacts();
+          setStatus($("fact-list-status"), `Yuna sudah melupakan: ${fact.text}`);
+        } catch (err) {
+          removeBtn.disabled = false;
+          setStatus($("fact-list-status"), errorText(err), true);
+        }
+      });
+      li.append(text, editBtn, removeBtn);
+      return li;
+    }),
+  );
+  $("fact-empty").hidden = facts.length > 0;
+}
+
+$("name-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("name-save").disabled = true;
+  try {
+    const profile = await api("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: $("user-name").value }),
+    });
+    $("user-name").value = profile.name;
+    localStorage.setItem("yuna_user_name", profile.name);
+    setStatus($("name-status"), `Tersimpan. Yuna sekarang memanggilmu ${profile.name}.`);
+  } catch (err) {
+    setStatus($("name-status"), errorText(err), true);
+  } finally {
+    $("name-save").disabled = false;
+  }
+});
+
+$("auto-learn").addEventListener("change", async (e) => {
+  try {
+    await api("/api/profile", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ auto_learn: e.target.checked }),
+    });
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    setStatus($("fact-list-status"), errorText(err), true);
+  }
+});
+
+$("fact-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("fact-text").value.trim();
+  if (!text) return $("fact-text").focus();
+  $("fact-save").disabled = true;
+  try {
+    const fact = await api("/api/profile/facts", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
+    facts = [...facts, fact];
+    renderFacts();
+    $("fact-text").value = "";
+    setStatus($("fact-list-status"), "Yuna akan mengingatnya.");
+  } catch (err) {
+    setStatus($("fact-list-status"), errorText(err), true);
+  } finally {
+    $("fact-save").disabled = false;
+  }
+});
+$("memory-retry").addEventListener("click", loadMemory);
+// Ingatan bisa bertambah lewat chat selagi jendela ini terbuka
+addEventListener("focus", loadMemory);
+
 // ------------------------------------------------------------------ menu bagian
 // Tandai bagian yang sedang terlihat di menu atas
 const tabs = [...document.querySelectorAll(".tabs a")];
@@ -483,6 +634,7 @@ tauri?.listen("backend", ({ payload }) => {
     loadSettings();
     loadAvatars();
     loadReminders();
+    loadMemory();
   } else finishRestart("error", `Backend gagal dinyalakan lagi: ${payload}`);
 });
 
@@ -695,3 +847,4 @@ $("persona-form").addEventListener("submit", async (e) => {
 loadSettings();
 loadAvatars();
 loadReminders();
+loadMemory();

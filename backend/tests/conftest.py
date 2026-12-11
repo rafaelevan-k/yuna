@@ -32,9 +32,15 @@ def data_dir(tmp_path, monkeypatch):
     from app.services.chat import compaction
 
     monkeypatch.setattr(compaction, "run_in_background", lambda fn: None)
-    from app.services.chat import titles
+    from app.services.chat import learning, titles
 
     monkeypatch.setattr(titles, "run_in_background", lambda fn: None)
+    monkeypatch.setattr(learning, "run_in_background", lambda fn: None)
+    learning._pending.clear()
+    # Test lama ditulis untuk pengguna bernama Revs; test perkenalan menghapus namanya sendiri
+    from app.services import profile
+
+    profile.set_name("Revs")
     titles._pending.clear()
     compaction._compacting.clear()
     # Jangan menyentuh AivisSpeech sungguhan yang mungkin sedang berjalan di PC

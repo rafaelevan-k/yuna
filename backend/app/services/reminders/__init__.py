@@ -7,6 +7,7 @@ pengingat yang jatuh tempo lewat POST /api/reminders/claim dan mengucapkannya.
 import re
 from datetime import datetime
 
+from app.services.profile import who
 from app.services.reminders.parse import ReminderRequest, is_reminder_command, parse_reminder
 from app.services.reminders.store import (
     ReminderError,
@@ -73,7 +74,7 @@ def _quote(text: str) -> str:
 def _list_reply(now: datetime) -> str:
     items = list_reminders()
     if not items:
-        return "Belum ada pengingat, Revs. Bilang aja \"ingatkan aku ... jam ...\" kalau butuh."
+        return f"Belum ada pengingat, {who()}. Bilang aja \"ingatkan aku ... jam ...\" kalau butuh."
     lines = [f"{i}. {_quote(r['text'])}, {_when(r, now)}" for i, r in enumerate(items, 1)]
     return "Pengingatmu sekarang:\n" + "\n".join(lines)
 
@@ -83,7 +84,7 @@ def _cancel_reply(match: re.Match) -> str:
     hint = match.group(3).strip(" ,.!?").lower()
     items = list_reminders()
     if not items:
-        return "Nggak ada pengingat yang aktif kok, Revs."
+        return f"Nggak ada pengingat yang aktif kok, {who()}."
     if everything:
         n = clear_reminders()
         return f"Oke, {n} pengingat sudah aku hapus semua."
@@ -99,7 +100,7 @@ def _cancel_reply(match: re.Match) -> str:
         return f"Oke, pengingat {_quote(picked[0]['text'])} sudah aku hapus."
     now = datetime.now().astimezone()
     return (
-        "Yang mana yang mau dihapus, Revs? Sebut nomor atau isinya, mis. \"hapus pengingat 2\", "
+        f"Yang mana yang mau dihapus, {who()}? Sebut nomor atau isinya, mis. \"hapus pengingat 2\", "
         "atau \"hapus semua pengingat\".\n" + _list_reply(now).split("\n", 1)[1]
     )
 
@@ -108,10 +109,10 @@ def _confirm(req: ReminderRequest, item: dict, now: datetime) -> str:
     due = datetime.fromisoformat(item["due_at"])
     what = f"soal {_quote(req.text)}" if req.text else ""
     if req.repeat_minutes:
-        return f"Siap, Revs! Aku ingatkan {what} tiap {describe_interval(req.repeat_minutes)}, mulai {describe_time(due, now)}.".replace("  ", " ")
+        return f"Siap, {who()}! Aku ingatkan {what} tiap {describe_interval(req.repeat_minutes)}, mulai {describe_time(due, now)}.".replace("  ", " ")
     mins = (due - now).total_seconds() / 60
-    soon = f" ({round(mins)} menit lagi)" if 1 <= mins < 90 and due.date() == now.date() else ""
-    return f"Siap, Revs! Aku ingatkan {what} {describe_time(due, now)}{soon}.".replace("  ", " ")
+    soon = f" ({round(mins)} menit lagi)" if 1 <= mins < 90 else ""
+    return f"Siap, {who()}! Aku ingatkan {what} {describe_time(due, now)}{soon}.".replace("  ", " ")
 
 
 def handle_reminder_command(message: str, now: datetime | None = None) -> str | None:
@@ -129,7 +130,7 @@ def handle_reminder_command(message: str, now: datetime | None = None) -> str | 
     if req.due_at is None:
         about = f" soal {_quote(req.text)}" if req.text else ""
         return (
-            f"Kapan aku harus mengingatkan{about}, Revs? Sebut waktunya ya, mis. "
+            f"Kapan aku harus mengingatkan{about}, {who()}? Sebut waktunya ya, mis. "
             "\"ingatkan aku meeting jam 3\", \"10 menit lagi\", atau \"tiap 50 menit\"."
         )
     try:

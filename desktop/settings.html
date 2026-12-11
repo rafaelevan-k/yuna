@@ -39,6 +39,7 @@
         <a href="#look">Penampilan</a>
         <a href="#move">Gerakan</a>
         <a href="#remind">Pengingat</a>
+        <a href="#memory">Memori</a>
         <a href="#ai">Otak AI</a>
         <a href="#system">Sistem</a>
       </nav>
@@ -219,6 +220,53 @@
         </div>
       </section>
 
+      <section id="memory" aria-labelledby="h-memory">
+        <h2 id="h-memory">Memori</h2>
+        <p class="lead">
+          Nama panggilanmu dan hal-hal yang Yuna ingat tentang kamu di semua obrolan. Semuanya tersimpan di komputer ini.
+        </p>
+        <div class="card padded">
+          <div class="notice" id="memory-offline" hidden>
+            <p>Backend Yuna belum bisa dihubungi, jadi memori belum bisa dimuat.</p>
+            <button type="button" id="memory-retry" class="secondary">Coba lagi</button>
+          </div>
+          <div id="memory-panel" hidden>
+            <form id="name-form" novalidate>
+              <div class="field">
+                <label for="user-name">Nama panggilan</label>
+                <div class="key-row">
+                  <input id="user-name" maxlength="30" autocomplete="off" spellcheck="false" placeholder="mis. Revs" />
+                  <button type="submit" id="name-save" class="primary">Simpan</button>
+                </div>
+                <p class="hint">Yuna memanggilmu dengan nama ini. Bisa juga lewat chat: "panggil aku …".</p>
+              </div>
+              <p class="status" id="name-status" role="status"></p>
+            </form>
+
+            <div class="row">
+              <div class="text">
+                <label for="auto-learn">Ingat otomatis</label>
+                <p>Yuna mencatat sendiri hal penting yang kamu ceritakan, misalnya pekerjaan, kesukaan, atau alergi. Ini memakai sedikit token model AI.</p>
+              </div>
+              <input type="checkbox" id="auto-learn" class="switch" />
+            </div>
+
+            <h3>Yang Yuna ingat</h3>
+            <p class="hint">Bisa juga lewat chat: "ingat ya, aku alergi udang", "lupakan soal udang", "apa saja yang kamu ingat tentang aku?".</p>
+            <ul class="fact-list" id="fact-list" aria-label="Ingatan Yuna"></ul>
+            <p class="hint fact-empty" id="fact-empty">Yuna belum mengingat apa pun tentang kamu.</p>
+            <p class="status" id="fact-list-status" role="status"></p>
+            <form id="fact-form" class="fact-form" novalidate>
+              <label for="fact-text" class="visually-hidden">Ingatan baru</label>
+              <div class="key-row">
+                <input id="fact-text" maxlength="300" autocomplete="off" placeholder="mis. Aku suka kopi hitam tanpa gula" />
+                <button type="submit" id="fact-save" class="secondary">Tambah</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
       <section id="ai" aria-labelledby="h-ai">
         <h2 id="h-ai">Otak AI</h2>
         <p class="lead">Sama dengan pengaturan di web app. Ubah di salah satunya, keduanya ikut berubah.</p>
@@ -276,7 +324,7 @@
             </div>
             <textarea id="persona" rows="12" maxlength="8000" spellcheck="false" aria-label="Persona Yuna"></textarea>
             <p class="hint persona-meta">
-              <span>Aturan soal membuka aplikasi selalu ditambahkan sistem.</span>
+              <span>{nama} diganti nama panggilanmu. Aturan soal membuka aplikasi selalu ditambahkan sistem.</span>
               <span id="persona-count"></span>
             </p>
             <div class="actions">

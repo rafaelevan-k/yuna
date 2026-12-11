@@ -81,6 +81,13 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **She learns your name.** The first time she meets you she asks what to call you; type it in the
+  bubble. The web app asks the same on its welcome screen, and both use the same name.
+- **She remembers you.** "ingat ya, aku alergi udang" saves a memory, "lupakan soal udang" removes
+  it and "apa saja yang kamu ingat tentang aku?" lists them; "panggil aku …" changes your name.
+  With **Ingat otomatis** on she also notes important things you tell her about yourself (work,
+  likes, allergies, pets), using a few extra model tokens. Settings, **Memori**, shows, edits and
+  deletes everything she remembers. It is kept in `backend/data/profile.json` on this PC.
 - **Reminders.** Say or type "ingatkan aku meeting jam 3", "ingetin 10 menit lagi minum obat",
   "ingatkan aku besok jam 9 pagi bayar listrik" or "ingatkan aku tiap 50 menit buat istirahat".
   When it is time she hurries to your cursor, waves and says it (with her voice when it's on).

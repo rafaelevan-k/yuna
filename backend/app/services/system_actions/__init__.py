@@ -2,6 +2,7 @@
 import os
 import re
 
+from app.services.profile import name_words, who
 from app.services.reminders import handle_reminder_command
 from app.services.system_actions import choice
 from app.services.system_actions.apps import find_app, open_app
@@ -29,7 +30,8 @@ def _strip_words(target: str) -> str:
     clean = lambda w: w.lower().strip(",.!?;:")  # noqa: E731
     while len(words) > 1 and clean(words[0]) in _LEADING_WORDS:
         words.pop(0)
-    while len(words) > 1 and clean(words[-1]) in _TRAILING_WORDS:
+    trailing = _TRAILING_WORDS | name_words()  # "buka notepad, Dimas"
+    while len(words) > 1 and clean(words[-1]) in trailing:
         words.pop()
     return " ".join(words).strip().rstrip(",.!?;:")
 
@@ -91,7 +93,7 @@ def play_or_ask(req: PlayRequest, session_id: str | None = None) -> str:
     """Tempat memutarnya belum disebut dan ada beberapa pilihan → tanya dulu; selain itu langsung putar."""
     options = play_options(req)
     if options:
-        return choice.ask(session_id, options, f"Mau aku putar \"{req.query}\" di mana, Revs?",
+        return choice.ask(session_id, options, f"Mau aku putar \"{req.query}\" di mana, {who()}?",
                           "Oke, nggak jadi aku putar.")
     return play(req)
 

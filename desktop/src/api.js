@@ -4,7 +4,14 @@
  */
 export const API_BASE = (localStorage.getItem("yuna_api_base") || "http://127.0.0.1:8000").replace(/\/$/, "");
 
-const OFFLINE = "Aku nggak bisa terhubung ke backend Yuna. Nyalakan servernya dulu ya, Revs.";
+const NAME_KEY = "yuna_user_name";
+/**
+ * Nama panggilan pengguna. Sumbernya backend (GET /api/profile); salinannya disimpan di sini
+ * supaya teks Yuna tetap memakai nama itu saat backend belum menyala. "Kak" = belum kenalan.
+ */
+export const userName = () => localStorage.getItem(NAME_KEY) || "Kak";
+
+const offline = () => `Aku nggak bisa terhubung ke backend Yuna. Nyalakan servernya dulu ya, ${userName()}.`;
 
 async function errorFrom(res) {
   const data = await res.json().catch(() => ({}));
@@ -64,7 +71,7 @@ export async function streamChat(message, onChunk, signal) {
     });
   } catch (err) {
     if (err.name === "AbortError") throw err;
-    throw new Error(OFFLINE);
+    throw new Error(offline());
   }
   if (!res.ok || !res.body) throw await errorFrom(res);
 
@@ -96,7 +103,7 @@ export async function speech(text) {
       body: JSON.stringify({ text, parts: true }),
     });
   } catch {
-    throw new Error(OFFLINE);
+    throw new Error(offline());
   }
   if (!res.ok) throw await errorFrom(res);
   const data = await res.json();
@@ -112,7 +119,7 @@ export async function transcribe(blob) {
   try {
     res = await fetch(`${API_BASE}/api/stt`, { method: "POST", body: form });
   } catch {
-    throw new Error(OFFLINE);
+    throw new Error(offline());
   }
   if (!res.ok) throw await errorFrom(res);
   return (await res.json()).text;
@@ -130,7 +137,7 @@ export async function listAvatars() {
   try {
     res = await fetch(`${API_BASE}/api/avatars`);
   } catch {
-    throw new Error(OFFLINE);
+    throw new Error(offline());
   }
   if (!res.ok) throw await errorFrom(res);
   return (await res.json()).avatars;
@@ -149,7 +156,7 @@ export function uploadAvatar({ name, kind, file }, onProgress = () => {}) {
     const xhr = new XMLHttpRequest();
     xhr.open("POST", `${API_BASE}/api/avatars`);
     xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(e.loaded / e.total);
-    xhr.onerror = () => reject(new Error(OFFLINE));
+    xhr.onerror = () => reject(new Error(offline()));
     xhr.onload = () => {
       let data = {};
       try {
@@ -170,7 +177,41 @@ export async function deleteAvatar(id) {
   try {
     res = await fetch(`${API_BASE}/api/avatars/${encodeURIComponent(id)}`, { method: "DELETE" });
   } catch {
-    throw new Error(OFFLINE);
+    throw new Error(offline());
   }
   if (!res.ok && res.status !== 404) throw await errorFrom(res);
+}
+
+// ------------------------------------------------------------------ profil (nama panggilan & memori)
+/** { name, facts, auto_learn }. name "" = pengguna baru, belum kenalan. */
+export async function getProfile() {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/profile`);
+  } catch {
+    throw new Error(offline());
+  }
+  if (!res.ok) throw await errorFrom(res);
+  const profile = await res.json();
+  if (profile.name) localStorage.setItem(NAME_KEY, profile.name);
+  else localStorage.removeItem(NAME_KEY);
+  return profile;
+}
+
+/** Simpan nama panggilan. Return nama yang tersimpan (sudah dirapikan backend). */
+export async function setName(name) {
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/profile`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    });
+  } catch {
+    throw new Error(offline());
+  }
+  if (!res.ok) throw await errorFrom(res);
+  const profile = await res.json();
+  localStorage.setItem(NAME_KEY, profile.name);
+  return profile.name;
 }

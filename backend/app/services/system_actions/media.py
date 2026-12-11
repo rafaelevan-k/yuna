@@ -23,6 +23,7 @@ from urllib.parse import quote, quote_plus
 
 import httpx
 
+from app.services.profile import name_words, who
 from app.services.system_actions import apple_music
 from app.services.system_actions.apps import _uri_registered
 from app.services.system_actions.choice import Option
@@ -93,7 +94,7 @@ def parse_play(target: str, video: bool = False) -> PlayRequest | None:
     """'lagu Bohemian Rhapsody di spotify dong' → PlayRequest('Bohemian Rhapsody', False, 'spotify')."""
     words = target.split()
     source = None
-    while words and _words(words[-1])[0] in _TRAILING_WORDS and len(words) > 1:
+    while words and _words(words[-1])[0] in (_TRAILING_WORDS | name_words()) and len(words) > 1:
         words.pop()
     # "... di youtube" / "... pakai spotify" / "... lewat apple music"
     for size in (2, 1):
@@ -103,7 +104,7 @@ def parse_play(target: str, video: bool = False) -> PlayRequest | None:
                 source = _SOURCES[name]
                 words = words[:-size - 1]
                 break
-    while words and _words(words[-1])[0] in _TRAILING_WORDS:
+    while words and _words(words[-1])[0] in (_TRAILING_WORDS | name_words()):
         words.pop()
     while words and _words(words[0])[0] in _MEDIA_WORDS:
         video = video or _words(words[0])[0] in _VIDEO_WORDS
@@ -195,7 +196,7 @@ def _play_local(path: Path) -> str | None:
     except OSError as e:
         logger.warning("Gagal membuka file media: %s", e)
         return None
-    return f"Aku putar {path.name} dari folder kamu, Revs."
+    return f"Aku putar {path.name} dari folder kamu, {who()}."
 
 
 def _relevant(query: str, found: str) -> bool:
@@ -260,16 +261,16 @@ def _play_in_app(req: PlayRequest) -> str:
     """
     label, scheme, search_url, _ = MUSIC_APPS[req.source]
     if not _uri_registered(scheme):
-        return f"{label} belum terpasang di PC ini, Revs. Mau aku putarin dari YouTube aja?"
+        return f"{label} belum terpasang di PC ini, {who()}. Mau aku putarin dari YouTube aja?"
     what = "videonya" if req.video else "lagunya"
     try:
         if req.source == "spotify" and (track := spotify_track(req.query)):
             _open(f"spotify:track:{track[0]}")
-            return f"Aku putar \"{track[1]}\" di Spotify, Revs."
+            return f"Aku putar \"{track[1]}\" di Spotify, {who()}."
         if req.source == "applemusic" and (song := apple_song(req.query)):
             _open(song[0])
             if apple_music.play_track(song[2]):
-                return f"Aku putar \"{song[1]}\" di Apple Music, Revs."
+                return f"Aku putar \"{song[1]}\" di Apple Music, {who()}."
             return (f"Apple Music udah aku buka di lagu \"{song[1]}\", "
                     "tapi play-nya belum berhasil aku tekan. Tinggal klik play ya.")
         _open(search_url(req.query))
@@ -302,7 +303,7 @@ def play_options(req: PlayRequest) -> list[Option]:
 def play(req: PlayRequest) -> str:
     """Putar sekarang. source None = file lokal kalau ada, selain itu YouTube."""
     if not req.query:
-        return "Mau aku putarin lagu atau video apa, Revs? Sebut judul atau penyanyinya ya."
+        return f"Mau aku putarin lagu atau video apa, {who()}? Sebut judul atau penyanyinya ya."
 
     if req.source is None:
         local = find_local(req.query, req.video)
@@ -317,7 +318,7 @@ def play(req: PlayRequest) -> str:
         if found:
             video_id, title = found
             _open(f"https://www.youtube.com/watch?v={video_id}")
-            return f"Aku putar \"{title}\" di YouTube, Revs."
+            return f"Aku putar \"{title}\" di YouTube, {who()}."
         _open(f"https://www.youtube.com/results?search_query={quote_plus(req.query)}")
     except OSError as e:
         return f"Gagal membuka browser: {e}"

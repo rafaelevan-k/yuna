@@ -15,6 +15,7 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 
+from app.services.profile import who
 from app.services.system_actions.installed import find_installed, launch_installed
 
 
@@ -128,21 +129,21 @@ def _open_installed(name: str, label: str | None = None) -> str | None:
         launch_installed(app)
     except OSError as e:
         return f"Gagal membuka {label or app.name}: {e}"
-    return f"{app.name} sudah aku buka, Revs."
+    return f"{app.name} sudah aku buka, {who()}."
 
 
 def open_app(key: str) -> str:
     name = key
     key = find_app(key) or key
     if key not in APPS:
-        return _open_installed(name) or f"Aku nggak menemukan aplikasi '{name}' di PC ini, Revs."
+        return _open_installed(name) or f"Aku nggak menemukan aplikasi '{name}' di PC ini, {who()}."
     app = APPS[key]
     target = resolve(key)
     if not target:
         # Mis. aplikasi Store yang tidak terdaftar di App Paths: cari di Start Menu
-        return _open_installed(app.label, app.label) or             f"Aku nggak menemukan {app.label} di PC ini, Revs. Sepertinya belum terpasang."
+        return _open_installed(app.label, app.label) or             f"Aku nggak menemukan {app.label} di PC ini, {who()}. Sepertinya belum terpasang."
     try:
         _launch(target)
     except OSError as e:
         return f"Gagal membuka {app.label}: {e}"
-    return f"{app.label} sudah aku buka, Revs."
+    return f"{app.label} sudah aku buka, {who()}."

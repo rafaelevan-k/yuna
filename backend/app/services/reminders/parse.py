@@ -15,6 +15,8 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
+from app.services.profile import name_words, who
+
 MIN_DELAY = timedelta(seconds=5)
 MAX_DELAY = timedelta(days=366)
 MIN_REPEAT_MIN = 1
@@ -116,8 +118,15 @@ def _message(text: str, spans: list[tuple[int, int]]) -> str:
     for start, end in sorted(spans, reverse=True):
         text = text[:start] + " " + text[end:]
     text = re.sub(r"\s+", " ", text).strip(" ,.!?;:-")
+    names = name_words()
     for _ in range(3):
         text = _EDGE_FILLER.sub("", text).strip(" ,.!?;:-")
+        words = text.split()
+        while words and words[0].lower().strip(",") in names:
+            words.pop(0)
+        while words and words[-1].lower().strip(",.!?") in names:
+            words.pop()
+        text = " ".join(words).strip(" ,.!?;:-")
     return text
 
 
@@ -155,7 +164,7 @@ def parse_reminder(message: str, now: datetime | None = None) -> ReminderRequest
         spans.append(m.span())
         work = _blank(work, m.span())
         if not MIN_REPEAT_MIN <= repeat <= MAX_REPEAT_MIN:
-            return ReminderRequest(_message(rest, spans), None, None, "Pengingat berulang bisa tiap 1 menit sampai tiap 7 hari, Revs.")
+            return ReminderRequest(_message(rest, spans), None, None, f"Pengingat berulang bisa tiap 1 menit sampai tiap 7 hari, {who()}.")
 
     clock = _clock_match(work)
     day = _DAY.search(work)
@@ -195,7 +204,7 @@ def parse_reminder(message: str, now: datetime | None = None) -> ReminderRequest
     if due is None:
         return ReminderRequest(text, None, repeat)
     if due - now < MIN_DELAY:
-        return ReminderRequest(text, None, repeat, "Waktunya terlalu dekat, Revs. Kasih jeda minimal beberapa detik ya.")
+        return ReminderRequest(text, None, repeat, f"Waktunya terlalu dekat, {who()}. Kasih jeda minimal beberapa detik ya.")
     if due - now > MAX_DELAY:
-        return ReminderRequest(text, None, repeat, "Waktunya terlalu jauh, Revs. Pengingat paling lama setahun ke depan.")
+        return ReminderRequest(text, None, repeat, f"Waktunya terlalu jauh, {who()}. Pengingat paling lama setahun ke depan.")
     return ReminderRequest(text, due, repeat)

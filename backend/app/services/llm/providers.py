@@ -19,6 +19,7 @@ import logging
 from typing import Generator, Iterable
 
 from app.core.config import get_settings
+from app.services.profile import who
 from app.services.settings_store import SettingsError, get_provider_config
 
 logger = logging.getLogger("yuna.usage")
@@ -86,7 +87,7 @@ def _stream_anthropic(
     import anthropic
 
     if not cfg["api_key"]:
-        raise ProviderError("API key Anthropic belum diisi. Buka ⚙️ Pengaturan dulu ya, Revs.")
+        raise ProviderError(f"API key Anthropic belum diisi. Buka ⚙️ Pengaturan dulu ya, {who()}.")
 
     client_kwargs = dict(api_key=cfg["api_key"], timeout=get_settings().request_timeout_s)
     if cfg["base_url"]:
@@ -120,7 +121,7 @@ def _stream_anthropic(
             )
             usage["output"] = u.output_tokens
         if final.stop_reason == "refusal":
-            yield "\n\n_(Maaf Revs, permintaan ini ditolak oleh model.)_"
+            yield f"\n\n_(Maaf {who()}, permintaan ini ditolak oleh model.)_"
         elif final.stop_reason == "max_tokens":
             yield "\n\n_(Jawaban terpotong karena batas panjang.)_"
     except anthropic.AuthenticationError:
@@ -177,7 +178,7 @@ def _stream_openai_compatible(
 
     name = cfg["label"]
     if cfg["needs_key"] and not cfg["api_key"]:
-        raise ProviderError(f"API key {name} belum diisi. Buka ⚙️ Pengaturan dulu ya, Revs.")
+        raise ProviderError(f"API key {name} belum diisi. Buka ⚙️ Pengaturan dulu ya, {who()}.")
     if not cfg["base_url"]:
         raise ProviderError(f"Base URL untuk {name} belum diisi.")
 

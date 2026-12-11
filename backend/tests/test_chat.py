@@ -65,12 +65,12 @@ def run(message, mode="chat", sid="s1"):
 
 
 def test_history_and_web_context_reach_model(fake_llm):
-    run("namaku Revs")
+    run("halo, ini Revs")
     out = run("berita terbaru hari ini?")
     assert "Halo " in out and out.endswith("event: end\ndata: [DONE]\n\n")
 
     last = fake_llm[-1]
-    assert [m["content"] for m in last["messages"]][:2] == ["namaku Revs", "Halo Revs!"]
+    assert [m["content"] for m in last["messages"]][:2] == ["halo, ini Revs", "Halo Revs!"]
     assert "Hasil pencarian web" in last["messages"][-1]["content"]
     assert last["messages"][-1]["content"].endswith("berita terbaru hari ini?")
     assert "[INST]" not in last["system"]
@@ -140,10 +140,10 @@ def test_stopped_stream_is_not_stored(fake_llm):
 
 # ------------------------------------------------------------------ history API
 def test_history_endpoint_roundtrip(client, fake_llm):
-    run("namaku Revs", sid="abc-1")
+    run("halo, ini Revs", sid="abc-1")
     r = client.get("/api/chat/history", params={"session_id": "abc-1"})
     msgs = r.json()["messages"]
-    assert [(m["role"], m["content"]) for m in msgs] == [("user", "namaku Revs"), ("assistant", "Halo Revs!")]
+    assert [(m["role"], m["content"]) for m in msgs] == [("user", "halo, ini Revs"), ("assistant", "Halo Revs!")]
     assert all(m["timestamp"] for m in msgs)
 
     assert client.delete("/api/chat/history", params={"session_id": "abc-1"}).status_code == 204

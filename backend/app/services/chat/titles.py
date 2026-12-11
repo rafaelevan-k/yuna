@@ -11,6 +11,7 @@ import threading
 
 from app.services import memory
 from app.services.llm import ProviderError, complete
+from app.services.profile import who
 
 logger = logging.getLogger(__name__)
 
@@ -21,7 +22,7 @@ Aturan: 2–6 kata, bahasa yang sama dengan percakapan, sebut topik spesifiknya 
 "Percakapan"), huruf kapital hanya di awal kata pertama dan nama diri, tanpa tanda kutip, tanpa emoji,
 tanpa titik di akhir.
 
-Revs: {question}
+{user}: {question}
 Yuna: {answer}"""
 
 _pending: set[str] = set()
@@ -50,7 +51,7 @@ def generate_title(session_id: str, provider: str, model: str) -> bool:
     try:
         raw = complete(
             provider, model, TITLE_SYSTEM,
-            TITLE_PROMPT.format(question=question[:1500], answer=answer[:1500]),
+            TITLE_PROMPT.format(user=who(), question=question[:1500], answer=answer[:1500]),
             max_tokens=1000,
         )
     except ProviderError as e:

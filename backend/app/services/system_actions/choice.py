@@ -15,6 +15,7 @@ import time
 from dataclasses import dataclass, field
 from typing import Callable
 
+from app.services.profile import name_words, who
 from app.services.system_actions import installed
 from app.services.system_actions.installed import InstalledApp, _norm
 
@@ -58,10 +59,11 @@ _CANCEL = {
 def ask(
     session_id: str | None,
     options: list[Option],
-    question: str = "Ada beberapa yang mirip, Revs. Maksudnya yang mana?",
+    question: str | None = None,
     cancelled: str = "Oke, nggak jadi aku buka.",
 ) -> str:
-    """Simpan pilihannya (kalau ada sesi) dan kembalikan pertanyaan untuk Revs."""
+    """Simpan pilihannya (kalau ada sesi) dan kembalikan pertanyaan untuk pengguna."""
+    question = question or f"Ada beberapa yang mirip, {who()}. Maksudnya yang mana?"
     if session_id:
         with _lock:
             _pending[session_id] = _Question(options, question, cancelled, time.monotonic())
@@ -77,7 +79,7 @@ def app_options(apps: list[InstalledApp]) -> list[Option]:
                 installed.launch_installed(app)
             except OSError as e:
                 return f"Gagal membuka {app.name}: {e}"
-            return f"{app.name} sudah aku buka, Revs."
+            return f"{app.name} sudah aku buka, {who()}."
         return run
 
     return [Option(a.name, opener(a)) for a in apps]
@@ -97,7 +99,8 @@ def _names(option: Option) -> list[set[str]]:
 
 def _pick(answer: str, options: list[Option]) -> list[Option]:
     """Pilihan yang dimaksud jawaban ini: [satu] = jelas, beberapa = masih ambigu, [] = bukan jawaban."""
-    words = [w for w in _norm(answer).split() if w not in _FILLER]
+    filler = _FILLER | name_words()
+    words = [w for w in _norm(answer).split() if w not in filler]
     if not words:
         return []
     if len(words) == 1:

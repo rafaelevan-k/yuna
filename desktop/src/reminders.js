@@ -6,7 +6,7 @@ export const POLL_MS = 15_000;
 const LATE_S = 120; // lebih dari ini: Yuna bilang bahwa pengingatnya terlambat (mis. PC tadi tidur)
 
 /** Kalimat yang diucapkan Yuna untuk satu pengingat. */
-export function reminderLine({ text = "", due_at: dueAt, late_seconds: late = 0 }) {
+export function reminderLine({ text = "", due_at: dueAt, late_seconds: late = 0 }, name = "Kak") {
   const what = text.trim();
   if (late > LATE_S) {
     const due = new Date(dueAt);
@@ -14,10 +14,10 @@ export function reminderLine({ text = "", due_at: dueAt, late_seconds: late = 0 
       ? "tadi"
       : `tadi jam ${String(due.getHours()).padStart(2, "0")}.${String(due.getMinutes()).padStart(2, "0")}`;
     return what
-      ? `Revs, maaf telat! ${time[0].toUpperCase()}${time.slice(1)} kamu minta diingatkan: ${what}.`
-      : `Revs, maaf telat! Ada pengingat dari ${time}.`;
+      ? `${name}, maaf telat! ${time[0].toUpperCase()}${time.slice(1)} kamu minta diingatkan: ${what}.`
+      : `${name}, maaf telat! Ada pengingat dari ${time}.`;
   }
-  return what ? `Revs, waktunya ${what}!` : "Revs, ini pengingat yang kamu minta tadi!";
+  return what ? `${name}, waktunya ${what}!` : `${name}, ini pengingat yang kamu minta tadi!`;
 }
 
 async function claim(apiBase) {

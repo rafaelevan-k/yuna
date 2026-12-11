@@ -21,6 +21,7 @@ from app.core.config import get_settings
 from app.services import memory
 from app.services.chat.budget import estimate_tokens, truncate_to_tokens
 from app.services.llm import ProviderError, complete
+from app.services.profile import who
 
 logger = logging.getLogger(__name__)
 
@@ -29,11 +30,11 @@ MIN_MESSAGES_TO_COMPACT = 4  # tidak perlu meringkas 1-2 pesan
 SUMMARY_MAX_TOKENS = 4000
 
 SUMMARY_SYSTEM = "Kamu membuat catatan ringkas percakapan untuk asisten AI bernama Yuna. Tulis dalam bahasa Indonesia."
-SUMMARY_PROMPT = """Ringkas percakapan antara Revs (user) dan Yuna (asisten) di bawah ini menjadi catatan yang
+SUMMARY_PROMPT = """Ringkas percakapan antara {user} (pengguna) dan Yuna (asisten) di bawah ini menjadi catatan yang
 akan dipakai Yuna untuk melanjutkan percakapan tanpa membaca ulang pesan aslinya.
 
 Wajib dipertahankan:
-- fakta tentang Revs (preferensi, rencana, konteks hidup/kuliah/kerja yang disebut)
+- fakta tentang {user} (preferensi, rencana, konteks hidup/kuliah/kerja yang disebut)
 - keputusan dan kesimpulan yang sudah disepakati
 - detail teknis penting: nama file, path, nama fungsi, potongan kode kunci, pesan error, versi
 - pertanyaan atau tugas yang belum selesai
@@ -73,7 +74,8 @@ def compact(session_id: str, provider: str, model: str, context_tokens: int) -> 
     if len(older) < MIN_MESSAGES_TO_COMPACT:
         return False
 
-    transcript = "\n\n".join(f"{'Revs' if r['role'] == 'user' else 'Yuna'}: {r['content']}" for r in older)
+    user = who()
+    transcript = "\n\n".join(f"{user if r['role'] == 'user' else 'Yuna'}: {r['content']}" for r in older)
     # Untuk model berkonteks kecil, sisakan ruang untuk instruksi & jawaban ringkasan
     transcript = truncate_to_tokens(transcript, max(1_000, context_tokens // 2 - SUMMARY_MAX_TOKENS))
     previous = f"\nRingkasan sebelumnya (gabungkan, jangan dibuang):\n{summary}\n" if summary else ""
@@ -81,7 +83,7 @@ def compact(session_id: str, provider: str, model: str, context_tokens: int) -> 
     try:
         new_summary = complete(
             provider, model, SUMMARY_SYSTEM,
-            SUMMARY_PROMPT.format(previous=previous, transcript=transcript),
+            SUMMARY_PROMPT.format(user=user, previous=previous, transcript=transcript),
             max_tokens=SUMMARY_MAX_TOKENS,
         )
     except ProviderError as e:

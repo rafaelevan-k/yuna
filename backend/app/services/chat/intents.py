@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 from app.services.files import list_uploaded_files
+from app.services.profile import name_words
 from app.services.rag.bm25 import tokenize
 
 LIST_FILES_PATTERN = re.compile(
@@ -122,7 +123,8 @@ def is_small_talk(text: str) -> bool:
         return True
     if len(words) > 8:
         return False
-    return all(w in SMALL_TALK_WORDS or re.fullmatch(r"(w?k)+w?|(ha)+h?|(he)+h?", w) for w in words)
+    names = name_words()
+    return all(w in SMALL_TALK_WORDS or w in names or re.fullmatch(r"(w?k)+w?|(ha)+h?|(he)+h?", w) for w in words)
 
 
 def refers_to_file(text: str) -> bool:
@@ -134,7 +136,8 @@ def changes_topic(text: str) -> bool:
 
 
 def content_terms(text: str) -> set[str]:
-    return {t for t in tokenize(text) if t not in EXTRA_STOPWORDS and not t.isdigit()}
+    skip = EXTRA_STOPWORDS | name_words()
+    return {t for t in tokenize(text) if t not in skip and not t.isdigit()}
 
 
 def is_followup(message: str, file_text: str = "") -> bool:
