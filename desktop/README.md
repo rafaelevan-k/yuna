@@ -81,6 +81,12 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **Scheduled email.** Ask in chat, e.g. "the 20th is the office gathering at 7 pm, write an email
+  to tim@kantor.com and send it the day before at 9". Yuna adds a reminder for the event, shows the
+  draft and schedules it only after you answer "ya" (or approve it in Settings, **Email**). The
+  backend sends it from your Gmail over SMTP with an App Password (free; create one at
+  myaccount.google.com/apppasswords) and Yuna tells you when it went out. Emails due while the
+  backend was off for more than 12 hours are not sent late.
 - **Morning briefing.** The first time you use the PC in the morning (05:00 to 12:00, also right
   after Windows starts) she reads out the weather, today's reminders and a few headlines, once a
   day. Set the city and news topic in Settings, **Pengingat**, or ask any time in chat: "briefing

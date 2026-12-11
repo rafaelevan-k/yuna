@@ -831,3 +831,104 @@ input#fact-text,
     inset 2px 2px 5px var(--clay-lo),
     inset -2px -2px 5px var(--clay-hi);
 }
+
+/* ------------------------------------------------------------------ briefing & email */
+#briefing-form input,
+#mail input:not([type="checkbox"]) {
+  width: 100%;
+  font: inherit;
+  color: var(--ink);
+  padding: 9px 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--paper);
+  box-shadow:
+    inset 2px 2px 5px var(--clay-lo),
+    inset -2px -2px 5px var(--clay-hi);
+}
+#mail textarea {
+  width: 100%;
+}
+#mail .actions button {
+  white-space: nowrap;
+}
+#briefing-status:empty,
+#mail-account-status:empty,
+#mail-list-status:empty,
+#mail-status:empty {
+  display: none;
+}
+#mail-account-form h3 {
+  margin-top: 0;
+}
+.mail-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.mail-list li {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.mail-list .head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.mail-list .what {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 1px;
+}
+.mail-list .what strong {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.mail-list .what span,
+.mail-list .error {
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.mail-list .error {
+  margin: 4px 0 0;
+  color: var(--danger);
+}
+.mail-list .badge.draft,
+.mail-list .badge.missed {
+  background: var(--line);
+  color: var(--muted);
+}
+.mail-list .badge.failed {
+  color: var(--danger);
+}
+.mail-list details {
+  margin-top: 4px;
+  font-size: 13px;
+}
+.mail-list summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+.mail-list pre {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.mail-list .buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-top: 6px;
+}
+.mail-list .link.remove {
+  color: var(--danger);
+}
+.mail-empty {
+  margin: 8px 0 0;
+}
+.mail-form h3 {
+  margin-top: 18px;
+}

@@ -1,0 +1,322 @@
+"""
+Akun pengirim dan email terjadwal (data/mail.json, hanya di komputer ini).
+
+Status email:
+  draft      dibuat Yuna (atau di Pengaturan), belum disetujui: TIDAK akan dikirim
+  scheduled  disetujui, dikirim backend saat send_at tiba
+  sending    sedang dikirim (mencegah terkirim dua kali)
+  sent       terkirim
+  failed     gagal dikirim (error disimpan); bisa dijadwalkan ulang
+  missed     backend mati terlalu lama setelah waktunya, sengaja tidak dikirim terlambat
+"""
+import json
+import os
+import re
+import threading
+import uuid
+from datetime import datetime, timedelta
+
+from app.core.config import get_settings
+
+MAX_RECIPIENTS = 10
+SUBJECT_MAX = 200
+BODY_MAX = 20_000
+MAX_AHEAD = timedelta(days=366)
+STATUSES = ("draft", "scheduled", "sending", "sent", "failed", "missed")
+# Cukup ketat untuk menolak header injection dan alamat yang jelas salah
+_ADDRESS = re.compile(r"^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$")
+
+_lock = threading.RLock()
+
+
+class MailError(ValueError):
+    pass
+
+
+def _path():
+    return get_settings().mail_path
+
+
+def now() -> datetime:
+    return datetime.now().astimezone()
+
+
+def _read() -> dict:
+    try:
+        data = json.loads(_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if not isinstance(data, dict):
+        data = {}
+    account = data.get("account") if isinstance(data.get("account"), dict) else {}
+    emails = [e for e in data.get("emails") or [] if isinstance(e, dict) and e.get("id") and e.get("status") in STATUSES]
+    return {
+        "account": {k: str(account.get(k) or "") for k in ("address", "app_password", "from_name")},
+        "emails": emails,
+    }
+
+
+def _write(data: dict) -> None:
+    path = _path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.replace(tmp, path)
+
+
+# ------------------------------------------------------------------ validasi
+def clean_address(raw: str) -> str:
+    address = (raw or "").strip().strip("<>").strip()
+    if not _ADDRESS.match(address) or len(address) > 254:
+        raise MailError(f"Alamat email '{raw}' tidak valid.")
+    return address
+
+
+def clean_recipients(raw: list[str] | str) -> list[str]:
+    items = re.split(r"[,;\s]+", raw) if isinstance(raw, str) else list(raw or [])
+    to = []
+    for item in items:
+        if item and item.strip():
+            address = clean_address(item)
+            if address.lower() not in (t.lower() for t in to):
+                to.append(address)
+    if not to:
+        raise MailError("Isi minimal satu alamat email tujuan.")
+    if len(to) > MAX_RECIPIENTS:
+        raise MailError(f"Maksimal {MAX_RECIPIENTS} penerima.")
+    return to
+
+
+def clean_subject(raw: str) -> str:
+    subject = " ".join((raw or "").split())
+    if not subject:
+        raise MailError("Subjek email wajib diisi.")
+    if len(subject) > SUBJECT_MAX:
+        raise MailError(f"Subjek maksimal {SUBJECT_MAX} karakter.")
+    return subject
+
+
+def clean_body(raw: str) -> str:
+    body = (raw or "").replace("\r\n", "\n").strip()
+    if not body:
+        raise MailError("Isi email wajib diisi.")
+    if len(body) > BODY_MAX:
+        raise MailError("Isi email terlalu panjang.")
+    return body
+
+
+def clean_send_at(value: datetime) -> datetime:
+    if value.tzinfo is None:
+        value = value.astimezone()
+    if value <= now() + timedelta(seconds=30):
+        raise MailError("Waktu kirim harus di masa depan.")
+    if value > now() + MAX_AHEAD:
+        raise MailError("Waktu kirim maksimal setahun dari sekarang.")
+    return value.replace(microsecond=0)
+
+
+# ------------------------------------------------------------------ akun
+def get_account() -> dict:
+    with _lock:
+        return _read()["account"]
+
+
+def account_ready() -> bool:
+    account = get_account()
+    return bool(account["address"] and account["app_password"])
+
+
+def public_account() -> dict:
+    """Akun tanpa password (hanya tanda sudah diisi)."""
+    account = get_account()
+    return {
+        "address": account["address"],
+        "from_name": account["from_name"],
+        "password_set": bool(account["app_password"]),
+    }
+
+
+def set_account(address: str | None = None, app_password: str | None = None, from_name: str | None = None) -> dict:
+    with _lock:
+        data = _read()
+        account = data["account"]
+        if address is not None:
+            account["address"] = clean_address(address) if address.strip() else ""
+        if app_password is not None:
+            # Google menampilkan App Password dengan spasi ("abcd efgh ijkl mnop")
+            password = "".join(app_password.split())
+            if password and not re.fullmatch(r"[\x21-\x7e]{8,64}", password):
+                raise MailError("App Password tidak valid.")
+            account["app_password"] = password
+        if from_name is not None:
+            name = " ".join(from_name.split())
+            if len(name) > 60 or re.search(r"[<>\"\\]", name):
+                raise MailError("Nama pengirim maksimal 60 karakter, tanpa tanda < > \" \\.")
+            account["from_name"] = name
+        _write(data)
+    return public_account()
+
+
+# ------------------------------------------------------------------ email terjadwal
+def _public(item: dict) -> dict:
+    return {k: item.get(k) for k in ("id", "to", "subject", "body", "send_at", "status", "event", "created_at", "sent_at", "error")}
+
+
+def list_emails() -> list[dict]:
+    with _lock:
+        return [_public(e) for e in sorted(_read()["emails"], key=lambda e: e["send_at"])]
+
+
+def get_email(email_id: str) -> dict | None:
+    with _lock:
+        return next((_public(e) for e in _read()["emails"] if e["id"] == email_id), None)
+
+
+def add_email(to, subject: str, body: str, send_at: datetime, event: dict | None = None, status: str = "draft") -> dict:
+    item = {
+        "id": uuid.uuid4().hex,
+        "to": clean_recipients(to),
+        "subject": clean_subject(subject),
+        "body": clean_body(body),
+        "send_at": clean_send_at(send_at).isoformat(timespec="seconds"),
+        "status": "draft",
+        "event": event,
+        "created_at": now().isoformat(timespec="seconds"),
+        "sent_at": None,
+        "error": None,
+        "notified": False,
+    }
+    with _lock:
+        data = _read()
+        data["emails"].append(item)
+        _write(data)
+    if status == "scheduled":
+        return approve(item["id"])
+    return _public(item)
+
+
+def update_email(email_id: str, *, to=None, subject=None, body=None, send_at=None) -> dict:
+    """Ubah email yang belum terkirim. Email terjadwal yang diubah tetap terjadwal."""
+    with _lock:
+        data = _read()
+        item = next((e for e in data["emails"] if e["id"] == email_id), None)
+        if not item:
+            raise KeyError(email_id)
+        if item["status"] in ("sending", "sent"):
+            raise MailError("Email ini sudah terkirim, tidak bisa diubah.")
+        if to is not None:
+            item["to"] = clean_recipients(to)
+        if subject is not None:
+            item["subject"] = clean_subject(subject)
+        if body is not None:
+            item["body"] = clean_body(body)
+        if send_at is not None:
+            item["send_at"] = clean_send_at(send_at).isoformat(timespec="seconds")
+        if item["status"] in ("failed", "missed"):
+            item.update(status="draft", error=None, notified=False)
+        _write(data)
+        return _public(item)
+
+
+def approve(email_id: str) -> dict:
+    """Draf → terjadwal. Butuh akun pengirim dan waktu kirim yang belum lewat."""
+    if not account_ready():
+        raise MailError("Akun email pengirim belum diatur. Isi dulu di Pengaturan → Email.")
+    with _lock:
+        data = _read()
+        item = next((e for e in data["emails"] if e["id"] == email_id), None)
+        if not item:
+            raise KeyError(email_id)
+        if item["status"] in ("sending", "sent"):
+            raise MailError("Email ini sudah terkirim.")
+        clean_send_at(datetime.fromisoformat(item["send_at"]))
+        item.update(status="scheduled", error=None, notified=False)
+        _write(data)
+        return _public(item)
+
+
+def unapprove(email_id: str) -> dict:
+    """Terjadwal → draf lagi (tidak jadi dikirim otomatis)."""
+    with _lock:
+        data = _read()
+        item = next((e for e in data["emails"] if e["id"] == email_id), None)
+        if not item:
+            raise KeyError(email_id)
+        if item["status"] == "scheduled":
+            item["status"] = "draft"
+            _write(data)
+        return _public(item)
+
+
+def delete_email(email_id: str) -> bool:
+    with _lock:
+        data = _read()
+        before = len(data["emails"])
+        data["emails"] = [e for e in data["emails"] if e["id"] != email_id or e["status"] == "sending"]
+        _write(data)
+        return len(data["emails"]) < before
+
+
+def take_due(at: datetime, late_limit: timedelta) -> tuple[list[dict], list[dict]]:
+    """
+    Email terjadwal yang waktunya sudah tiba → ditandai "sending" dan dikembalikan untuk dikirim.
+    Yang terlambat lebih dari late_limit (backend mati) ditandai "missed". Return (kirim, terlewat).
+    """
+    due, missed = [], []
+    with _lock:
+        data = _read()
+        for item in data["emails"]:
+            if item["status"] != "scheduled":
+                continue
+            send_at = datetime.fromisoformat(item["send_at"])
+            if send_at > at:
+                continue
+            if at - send_at > late_limit:
+                item.update(status="missed", error="Yuna tidak menyala saat waktunya, jadi tidak dikirim terlambat.")
+                missed.append(_public(item))
+            else:
+                item["status"] = "sending"
+                due.append({**item})
+        if due or missed:
+            _write(data)
+    return due, missed
+
+
+def finish(email_id: str, error: str | None) -> None:
+    with _lock:
+        data = _read()
+        for item in data["emails"]:
+            if item["id"] == email_id:
+                if error:
+                    item.update(status="failed", error=error)
+                else:
+                    item.update(status="sent", sent_at=now().isoformat(timespec="seconds"), error=None)
+                item["notified"] = False
+        _write(data)
+
+
+def recover_interrupted() -> None:
+    """Backend mati saat mengirim: statusnya tidak pasti, jangan dikirim ulang diam-diam."""
+    with _lock:
+        data = _read()
+        changed = False
+        for item in data["emails"]:
+            if item["status"] == "sending":
+                item.update(status="failed", error="Pengiriman terputus. Cek folder Terkirim sebelum menjadwalkan ulang.", notified=False)
+                changed = True
+        if changed:
+            _write(data)
+
+
+def claim_notices() -> list[dict]:
+    """Email yang baru terkirim / gagal / terlewat dan belum dikabarkan Yuna Desktop."""
+    with _lock:
+        data = _read()
+        out = []
+        for item in data["emails"]:
+            if item["status"] in ("sent", "failed", "missed") and not item.get("notified"):
+                item["notified"] = True
+                out.append(_public(item))
+        if out:
+            _write(data)
+        return out

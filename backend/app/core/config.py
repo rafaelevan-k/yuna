@@ -39,6 +39,10 @@ class Settings(BaseSettings):
     stt_language: str = "id"
     # Model kecil yang terus mendengarkan "Yuna" (wake word di Yuna Desktop). Cepat di CPU.
     stt_wake_model: str = "base"
+    # Email terjadwal: backend mengirim email yang sudah disetujui saat waktunya tiba
+    mail_scheduler: bool = True
+    smtp_host: str = "smtp.gmail.com"
+    smtp_port: int = 465
 
     # Origin tambahan (mis. domain Vercel), dipisah koma
     allowed_origins: str = ""
@@ -81,6 +85,10 @@ class Settings(BaseSettings):
     @property
     def reminders_path(self) -> Path:
         return self.data_dir / "reminders.json"
+
+    @property
+    def mail_path(self) -> Path:
+        return self.data_dir / "mail.json"
 
     @property
     def settings_path(self) -> Path:

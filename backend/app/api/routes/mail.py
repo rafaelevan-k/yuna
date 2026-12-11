@@ -1,0 +1,118 @@
+"""Email terjadwal: akun pengirim (Gmail + App Password), draf, persetujuan, dan kabar terkirim."""
+from datetime import datetime
+
+from fastapi import APIRouter, HTTPException, Path
+from pydantic import BaseModel, Field
+
+from app.services.mail import sender, store
+from app.services.mail.store import MailError
+
+router = APIRouter(prefix="/mail", tags=["mail"])
+EmailId = Path(..., pattern=r"^[0-9a-f]{32}$")
+
+
+class AccountPatch(BaseModel):
+    address: str | None = Field(None, max_length=254)
+    app_password: str | None = Field(None, max_length=100)
+    from_name: str | None = Field(None, max_length=60)
+
+
+class NewEmail(BaseModel):
+    to: list[str] = Field(..., min_length=1, max_length=store.MAX_RECIPIENTS)
+    subject: str = Field(..., max_length=store.SUBJECT_MAX)
+    body: str = Field(..., max_length=store.BODY_MAX)
+    send_at: datetime
+    approve: bool = False
+
+
+class EmailPatch(BaseModel):
+    to: list[str] | None = Field(None, min_length=1, max_length=store.MAX_RECIPIENTS)
+    subject: str | None = Field(None, max_length=store.SUBJECT_MAX)
+    body: str | None = Field(None, max_length=store.BODY_MAX)
+    send_at: datetime | None = None
+
+
+def _bad(e: MailError) -> HTTPException:
+    return HTTPException(status_code=400, detail=str(e))
+
+
+@router.get("/account")
+def read_account():
+    return store.public_account()
+
+
+@router.patch("/account")
+def update_account(body: AccountPatch):
+    try:
+        return store.set_account(body.address, body.app_password, body.from_name)
+    except MailError as e:
+        raise _bad(e)
+
+
+@router.post("/account/test")
+def test_account():
+    """Kirim email uji ke alamat pengirim sendiri, untuk memastikan login SMTP-nya benar."""
+    account = store.get_account()
+    if not account["address"] or not account["app_password"]:
+        raise HTTPException(status_code=400, detail="Isi alamat Gmail dan App Password dulu.")
+    try:
+        sender.send(
+            account, [account["address"]], "Tes email dari Yuna",
+            "Halo! Kalau email ini sampai, akun email Yuna sudah siap mengirim email terjadwal.",
+        )
+    except MailError as e:
+        raise _bad(e)
+    return {"sent_to": account["address"]}
+
+
+@router.get("/emails")
+def read_emails():
+    return {"emails": store.list_emails(), "account_ready": store.account_ready()}
+
+
+@router.post("/emails", status_code=201)
+def create_email(body: NewEmail):
+    try:
+        return store.add_email(body.to, body.subject, body.body, body.send_at, status="scheduled" if body.approve else "draft")
+    except MailError as e:
+        raise _bad(e)
+
+
+@router.patch("/emails/{email_id}")
+def edit_email(body: EmailPatch, email_id: str = EmailId):
+    try:
+        return store.update_email(email_id, to=body.to, subject=body.subject, body=body.body, send_at=body.send_at)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Email tidak ditemukan.")
+    except MailError as e:
+        raise _bad(e)
+
+
+@router.post("/emails/{email_id}/approve")
+def approve_email(email_id: str = EmailId):
+    try:
+        return store.approve(email_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Email tidak ditemukan.")
+    except MailError as e:
+        raise _bad(e)
+
+
+@router.post("/emails/{email_id}/unapprove")
+def unapprove_email(email_id: str = EmailId):
+    try:
+        return store.unapprove(email_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Email tidak ditemukan.")
+
+
+@router.delete("/emails/{email_id}", status_code=204)
+def remove_email(email_id: str = EmailId):
+    if not store.delete_email(email_id):
+        raise HTTPException(status_code=404, detail="Email tidak ditemukan.")
+
+
+@router.post("/notices")
+def claim_notices():
+    """Email yang baru terkirim / gagal / terlewat, masing-masing sekali (dikabarkan Yuna Desktop)."""
+    return {"emails": store.claim_notices()}

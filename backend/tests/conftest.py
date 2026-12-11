@@ -20,6 +20,7 @@ API_KEY_ENVS = ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "DEEPSEEK_API_KEY", "OPEN
 def data_dir(tmp_path, monkeypatch):
     """Setiap test punya folder data sendiri dan tanpa API key dari env."""
     monkeypatch.setenv("YUNA_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("YUNA_MAIL_SCHEDULER", "false")  # tidak ada thread pengirim email di test
     for k in API_KEY_ENVS:
         monkeypatch.delenv(k, raising=False)
     get_settings.cache_clear()
@@ -56,6 +57,15 @@ def data_dir(tmp_path, monkeypatch):
     from app.services.system_actions import choice
 
     choice._pending.clear()
+    # Jangan pernah mengirim email sungguhan
+    from app.services.mail import drafting, sender
+
+    drafting._pending.clear()
+
+    def no_smtp(*args, **kwargs):
+        raise AssertionError("test mencoba mengirim email sungguhan")
+
+    monkeypatch.setattr(sender, "send", no_smtp)
     # Anggap Spotify / Apple Music tidak terpasang, kecuali test-nya mengatur sendiri
     from app.services.system_actions import media
 

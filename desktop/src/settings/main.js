@@ -424,6 +424,225 @@ $("reminders-retry").addEventListener("click", loadReminders);
 addEventListener("focus", loadReminders);
 setInterval(() => document.visibilityState === "visible" && loadReminders(), 30_000);
 
+// ------------------------------------------------------------------ email
+/** Email terjadwal (backend: /api/mail). Draf dari chat juga muncul di sini untuk disetujui. */
+let emails = [];
+let mailAccountReady = false;
+let editingEmail = null; // id email yang sedang diubah di form
+const STATUS_TEXT = {
+  draft: "Draf",
+  scheduled: "Terjadwal",
+  sending: "Mengirim…",
+  sent: "Terkirim",
+  failed: "Gagal",
+  missed: "Terlewat",
+};
+const mailError = (err) => (err.message === "offline" ? "Backend tidak bisa dihubungi." : err.message);
+const toLocalInput = (iso) => {
+  const d = new Date(iso);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
+async function loadMail() {
+  let account, list;
+  try {
+    [account, list] = await Promise.all([api("/api/mail/account"), api("/api/mail/emails")]);
+  } catch {
+    $("mail-offline").hidden = false;
+    $("mail-panel").hidden = true;
+    return;
+  }
+  $("mail-offline").hidden = true;
+  $("mail-panel").hidden = false;
+  if (document.activeElement !== $("mail-address")) $("mail-address").value = account.address;
+  if (document.activeElement !== $("mail-from-name")) $("mail-from-name").value = account.from_name;
+  $("mail-password").placeholder = account.password_set ? "Tersimpan (isi untuk mengganti)" : "xxxx xxxx xxxx xxxx";
+  mailAccountReady = list.account_ready;
+  emails = list.emails;
+  renderEmails();
+}
+
+function renderEmails() {
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  $("mail-list").replaceChildren(
+    ...emails.map((m) => {
+      const li = el("li");
+      const head = el("div", { className: "head" });
+      const what = el("div", { className: "what" });
+      const when = m.status === "sent" && m.sent_at ? `terkirim ${whenText(m.sent_at).toLowerCase()}` : whenText(m.send_at);
+      what.append(el("strong", { textContent: m.subject }), el("span", { textContent: `Ke ${m.to.join(", ")} · ${when}` }));
+      head.append(what, el("span", { className: `badge ${m.status}`, textContent: STATUS_TEXT[m.status] ?? m.status }));
+      li.append(head);
+      if (m.error) li.append(el("p", { className: "error", textContent: m.error }));
+      const details = el("details");
+      details.append(el("summary", { textContent: "Lihat isi" }), el("pre", { textContent: m.body }));
+      li.append(details);
+
+      const buttons = el("div", { className: "buttons" });
+      const button = (text, label, run, extra = "") => {
+        const b = el("button", { type: "button", className: `link ${extra}`.trim(), textContent: text });
+        b.setAttribute("aria-label", `${label}: ${m.subject}`);
+        b.addEventListener("click", async () => {
+          b.disabled = true;
+          try {
+            await run();
+          } catch (err) {
+            setStatus($("mail-list-status"), mailError(err), true);
+          } finally {
+            b.disabled = false;
+          }
+        });
+        buttons.append(b);
+      };
+      const replace = (updated) => {
+        emails = emails.map((x) => (x.id === updated.id ? updated : x));
+        renderEmails();
+      };
+      if (m.status === "draft")
+        button("Setujui & jadwalkan", "Jadwalkan email", async () => {
+          replace(await api(`/api/mail/emails/${m.id}/approve`, { method: "POST" }));
+          setStatus($("mail-list-status"), `"${m.subject}" akan dikirim ${whenText(m.send_at).toLowerCase()}.`);
+        });
+      if (m.status === "scheduled")
+        button("Batalkan jadwal", "Batalkan jadwal email", async () => {
+          replace(await api(`/api/mail/emails/${m.id}/unapprove`, { method: "POST" }));
+          setStatus($("mail-list-status"), `"${m.subject}" tidak jadi dikirim (disimpan sebagai draf).`);
+        });
+      if (!["sending", "sent"].includes(m.status))
+        button("Ubah", "Ubah email", async () => startEditEmail(m));
+      if (m.status !== "sending")
+        button("Hapus", "Hapus email", async () => {
+          await api(`/api/mail/emails/${m.id}`, { method: "DELETE" });
+          emails = emails.filter((x) => x.id !== m.id);
+          if (editingEmail === m.id) resetMailForm();
+          renderEmails();
+          setStatus($("mail-list-status"), `"${m.subject}" dihapus.`);
+        }, "remove");
+      li.append(buttons);
+      return li;
+    }),
+  );
+  $("mail-empty").hidden = emails.length > 0;
+}
+
+function startEditEmail(m) {
+  editingEmail = m.id;
+  $("mail-form-title").textContent = "Ubah email";
+  $("mail-to").value = m.to.join(", ");
+  $("mail-subject").value = m.subject;
+  $("mail-body").value = m.body;
+  const sendAt = new Date(m.send_at);
+  $("mail-send-at").value = sendAt > new Date() ? toLocalInput(m.send_at) : defaultDue();
+  $("mail-cancel-edit").hidden = false;
+  $("mail-form").scrollIntoView({ behavior: "smooth", block: "start" });
+  $("mail-to").focus({ preventScroll: true });
+}
+
+function resetMailForm() {
+  editingEmail = null;
+  $("mail-form-title").textContent = "Tulis email baru";
+  for (const id of ["mail-to", "mail-subject", "mail-body"]) $(id).value = "";
+  $("mail-send-at").value = defaultDue();
+  $("mail-cancel-edit").hidden = true;
+}
+$("mail-send-at").value = defaultDue();
+$("mail-cancel-edit").addEventListener("click", resetMailForm);
+
+async function saveEmail(schedule) {
+  const to = $("mail-to").value.split(/[,;\s]+/).filter(Boolean);
+  const subject = $("mail-subject").value.trim();
+  const body = $("mail-body").value.trim();
+  const sendAt = new Date($("mail-send-at").value);
+  const problem = !to.length
+    ? ["mail-to", "Isi alamat email tujuan."]
+    : !subject
+      ? ["mail-subject", "Isi subjeknya."]
+      : !body
+        ? ["mail-body", "Isi email-nya masih kosong."]
+        : Number.isNaN(sendAt.getTime()) || sendAt <= new Date()
+          ? ["mail-send-at", "Pilih waktu kirim yang belum lewat."]
+          : null;
+  if (problem) {
+    $(problem[0]).focus();
+    return setStatus($("mail-status"), problem[1], true);
+  }
+  if (schedule && !mailAccountReady)
+    return setStatus($("mail-status"), "Isi dan simpan akun pengirim dulu, atau simpan sebagai draf.", true);
+  for (const id of ["mail-schedule", "mail-draft"]) $(id).disabled = true;
+  const json = (payload) => ({
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  try {
+    const fields = { to, subject, body, send_at: sendAt.toISOString() };
+    let saved = editingEmail
+      ? await api(`/api/mail/emails/${editingEmail}`, { method: "PATCH", ...json(fields) })
+      : await api("/api/mail/emails", { method: "POST", ...json({ ...fields, approve: schedule }) });
+    if (editingEmail) {
+      const path = `/api/mail/emails/${saved.id}/${schedule ? "approve" : "unapprove"}`;
+      if (schedule || saved.status === "scheduled") saved = await api(path, { method: "POST" });
+    }
+    emails = [...emails.filter((x) => x.id !== saved.id), saved].sort((a, b) => new Date(a.send_at) - new Date(b.send_at));
+    renderEmails();
+    resetMailForm();
+    setStatus(
+      $("mail-status"),
+      saved.status === "scheduled"
+        ? `Siap! Email akan dikirim ${whenText(saved.send_at).toLowerCase()}.`
+        : "Tersimpan sebagai draf. Belum akan dikirim.",
+    );
+  } catch (err) {
+    setStatus($("mail-status"), mailError(err), true);
+  } finally {
+    for (const id of ["mail-schedule", "mail-draft"]) $(id).disabled = false;
+  }
+}
+$("mail-form").addEventListener("submit", (e) => {
+  e.preventDefault();
+  saveEmail(true);
+});
+$("mail-draft").addEventListener("click", () => saveEmail(false));
+
+$("mail-account-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  $("mail-account-save").disabled = true;
+  const patch = { address: $("mail-address").value.trim(), from_name: $("mail-from-name").value };
+  if ($("mail-password").value.trim()) patch.app_password = $("mail-password").value;
+  try {
+    const account = await api("/api/mail/account", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(patch),
+    });
+    $("mail-password").value = "";
+    $("mail-password").placeholder = account.password_set ? "Tersimpan (isi untuk mengganti)" : "xxxx xxxx xxxx xxxx";
+    mailAccountReady = Boolean(account.address && account.password_set);
+    setStatus(
+      $("mail-account-status"),
+      mailAccountReady ? "Tersimpan. Coba \"Kirim email uji\" untuk memastikan login-nya benar." : "Tersimpan. App Password belum diisi.",
+    );
+  } catch (err) {
+    setStatus($("mail-account-status"), mailError(err), true);
+  } finally {
+    $("mail-account-save").disabled = false;
+  }
+});
+$("mail-test").addEventListener("click", async () => {
+  $("mail-test").disabled = true;
+  setStatus($("mail-account-status"), "Mengirim email uji…");
+  try {
+    const { sent_to: to } = await api("/api/mail/account/test", { method: "POST" });
+    setStatus($("mail-account-status"), `Email uji terkirim ke ${to}. Cek kotak masuknya.`);
+  } catch (err) {
+    setStatus($("mail-account-status"), mailError(err), true);
+  } finally {
+    $("mail-test").disabled = false;
+  }
+});
+$("mail-retry").addEventListener("click", loadMail);
+addEventListener("focus", loadMail);
+setInterval(() => document.visibilityState === "visible" && !editingEmail && loadMail(), 30_000);
+
 // ------------------------------------------------------------------ memori
 /** Nama panggilan + ingatan jangka panjang Yuna (backend: /api/profile). */
 let facts = [];
@@ -667,6 +886,7 @@ tauri?.listen("backend", ({ payload }) => {
     loadAvatars();
     loadReminders();
     loadMemory();
+    loadMail();
   } else finishRestart("error", `Backend gagal dinyalakan lagi: ${payload}`);
 });
 
@@ -880,3 +1100,4 @@ loadSettings();
 loadAvatars();
 loadReminders();
 loadMemory();
+loadMail();

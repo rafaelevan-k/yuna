@@ -40,6 +40,7 @@ along your taskbar and chats in a speech bubble.
 | **Web search** | Recent news, prices and weather, with sources |
 | **File reading** | Text, code, CSV, PDF, Excel and images, attached right to your message |
 | **Project awareness** | Per-session project folders, picked from recent projects or a folder browser |
+| **Scheduled email** | Yuna drafts an email from chat, you approve it, and the backend sends it from your Gmail (SMTP + App Password) at the set time |
 | **Morning briefing** | Weather, today's reminders and headlines, read aloud by the desktop Yuna once each morning or on request |
 | **Long-term memory** | Asks your nickname on first use and remembers what you tell her across all chats; view, edit or delete it in Settings |
 | **Smart history** | Sessions grouped by date, auto-generated titles, rename and delete |
@@ -139,6 +140,8 @@ The defaults work for most setups. To change something, copy `backend/.env.examp
 | `YUNA_AIVIS_URL` | Address of the AivisSpeech engine | `http://127.0.0.1:10101` |
 | `YUNA_STT_MODEL` | Whisper model for speech-to-text: `tiny`, `base`, `small`, `medium`, `large-v3` or `large-v3-turbo` | `large-v3-turbo` |
 | `YUNA_STT_WAKE_MODEL` | Small Whisper model that listens for "Yuna" when the desktop wake word is on | `base` |
+| `YUNA_MAIL_SCHEDULER` | Send approved scheduled emails from the backend | `true` |
+| `YUNA_SMTP_HOST` / `YUNA_SMTP_PORT` | SMTP server (SSL) for scheduled email | `smtp.gmail.com` / `465` |
 | `YUNA_STT_LANGUAGE` | Language you speak, or empty to detect it | `id` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, ... | Provide keys through the environment instead of the settings panel | none |
 

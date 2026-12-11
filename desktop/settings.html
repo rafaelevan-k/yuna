@@ -39,6 +39,7 @@
         <a href="#look">Penampilan</a>
         <a href="#move">Gerakan</a>
         <a href="#remind">Pengingat</a>
+        <a href="#mail">Email</a>
         <a href="#memory">Memori</a>
         <a href="#ai">Otak AI</a>
         <a href="#system">Sistem</a>
@@ -274,6 +275,79 @@
               <p class="status" id="briefing-status" role="status"></p>
             </div>
           </form>
+        </div>
+      </section>
+
+      <section id="mail" aria-labelledby="h-mail">
+        <h2 id="h-mail">Email</h2>
+        <p class="lead">
+          Yuna bisa menyiapkan email dan mengirimnya di waktu tertentu dari akun Gmail kamu. Minta lewat chat, mis.
+          "tanggal 20 ada gathering jam 7 malam, buatin email ke tim@kantor.com, kirim H-1 jam 9". Email hanya dikirim
+          setelah kamu setujui.
+        </p>
+        <div class="card padded">
+          <div class="notice" id="mail-offline" hidden>
+            <p>Backend Yuna belum bisa dihubungi, jadi email belum bisa dimuat.</p>
+            <button type="button" id="mail-retry" class="secondary">Coba lagi</button>
+          </div>
+          <div id="mail-panel" hidden>
+            <form id="mail-account-form" novalidate>
+              <h3>Akun pengirim</h3>
+              <div class="field">
+                <label for="mail-address">Alamat Gmail</label>
+                <input id="mail-address" type="email" maxlength="254" autocomplete="email" spellcheck="false" placeholder="nama@gmail.com" />
+              </div>
+              <div class="field">
+                <label for="mail-password">App Password</label>
+                <input id="mail-password" type="password" maxlength="100" autocomplete="new-password" spellcheck="false" aria-describedby="mail-password-hint" />
+                <p class="hint" id="mail-password-hint">
+                  Bukan password Google biasa. Buat di akun Google → Keamanan → Verifikasi 2 Langkah → Sandi aplikasi
+                  (myaccount.google.com/apppasswords), lalu tempel 16 hurufnya di sini. Tersimpan hanya di komputer ini
+                  dan bisa kamu cabut kapan saja dari akun Google.
+                </p>
+              </div>
+              <div class="field">
+                <label for="mail-from-name">Nama pengirim (opsional)</label>
+                <input id="mail-from-name" maxlength="60" autocomplete="name" placeholder="mis. Revs" />
+              </div>
+              <div class="actions">
+                <button type="submit" id="mail-account-save" class="primary">Simpan</button>
+                <button type="button" id="mail-test" class="secondary">Kirim email uji</button>
+                <p class="status" id="mail-account-status" role="status"></p>
+              </div>
+            </form>
+
+            <h3>Email terjadwal</h3>
+            <ul class="mail-list" id="mail-list" aria-label="Email terjadwal"></ul>
+            <p class="hint mail-empty" id="mail-empty">Belum ada email.</p>
+            <p class="status" id="mail-list-status" role="status"></p>
+
+            <form id="mail-form" class="mail-form" novalidate>
+              <h3 id="mail-form-title">Tulis email baru</h3>
+              <div class="field">
+                <label for="mail-to">Ke</label>
+                <input id="mail-to" maxlength="1000" autocomplete="off" spellcheck="false" placeholder="mis. tim@kantor.com, budi@gmail.com" />
+              </div>
+              <div class="field">
+                <label for="mail-subject">Subjek</label>
+                <input id="mail-subject" maxlength="200" autocomplete="off" />
+              </div>
+              <div class="field">
+                <label for="mail-body">Isi</label>
+                <textarea id="mail-body" rows="7" maxlength="20000"></textarea>
+              </div>
+              <div class="field">
+                <label for="mail-send-at">Kirim pada</label>
+                <input id="mail-send-at" type="datetime-local" />
+              </div>
+              <div class="actions">
+                <button type="submit" id="mail-schedule" class="primary">Simpan &amp; jadwalkan</button>
+                <button type="button" id="mail-draft" class="secondary">Simpan sebagai draf</button>
+                <button type="button" id="mail-cancel-edit" class="link" hidden>Batal ubah</button>
+                <p class="status" id="mail-status" role="status"></p>
+              </div>
+            </form>
+          </div>
         </div>
       </section>
 

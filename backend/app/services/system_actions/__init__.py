@@ -106,16 +106,23 @@ def handle_play_command(message: str, session_id: str | None = None) -> str | No
 
 def handle_command(message: str, session_id: str | None = None) -> str | None:
     """
-    Perintah yang dijalankan sistem tanpa model: jawaban untuk "yang mana?", pengingat,
-    buka sesuatu, atau putar lagu/video. None = bukan perintah, lanjut ke model.
+    Perintah yang ditangani sistem sendiri: jawaban untuk "yang mana?" / "jadwalkan emailnya?",
+    email terjadwal, pengingat, briefing, buka sesuatu, atau putar lagu/video. None = lanjut ke model.
     """
+    # import di sini: mail/briefing → llm → prompts → modul ini
+    from app.services.briefing import handle_briefing_command
+    from app.services.mail import drafting
+
     reply = choice.answer_pending(session_id, message)
+    if reply is None:
+        reply = drafting.answer_pending(session_id, message)  # "ya" untuk menjadwalkan draf email
     if reply is not None:
+        return reply
+    # Email dulu: "tgl 20 ada gathering, buatin email ke …" juga mirip perintah pengingat
+    if (reply := drafting.handle_email_request(message, session_id)) is not None:
         return reply
     if (reply := handle_reminder_command(message)) is not None:
         return reply
-    from app.services.briefing import handle_briefing_command  # import di sini: briefing → llm → prompts → modul ini
-
     if (reply := handle_briefing_command(message)) is not None:
         return reply
     return handle_open_command(message, session_id) or handle_play_command(message, session_id)
