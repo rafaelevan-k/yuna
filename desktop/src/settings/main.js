@@ -73,7 +73,7 @@ function updatePrefs(patch) {
 }
 
 $("roam").checked = prefs.roam;
-for (const id of ["perch", "sleep", "dance"]) {
+for (const id of ["perch", "sleep", "dance", "wake"]) {
   $(id).checked = prefs[id];
   $(id).addEventListener("change", (e) => updatePrefs({ [id]: e.target.checked }));
 }

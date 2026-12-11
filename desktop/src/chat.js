@@ -26,7 +26,7 @@ const SCREEN_ASK = "Yuna, lihat layarku.";
  * recorder: perekam mikrofon (recorder.js). onSending(true/false): dipanggil selama menunggu
  * jawaban, dipakai untuk menyembunyikan Yuna dari screenshot "lihat layarku".
  */
-export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, onSending, onNamed }) {
+export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, onSending, onNamed, onCancelHandsFree }) {
   const el = document.getElementById("bubble");
   el.innerHTML = `
     <header>
@@ -188,6 +188,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
 
   // ------------------------------------------------------------------ bicara (speech-to-text)
   let listening = "";
+  let handsFree = false; // mendengarkan karena dipanggil "Yuna" (bukan tombol / Ctrl+Alt)
   function setListening(state) {
     listening = state; // "" | "on" (merekam) | "busy" (mengenali suara)
     el.dataset.listening = state;
@@ -211,13 +212,46 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     return true;
   }
 
+  /**
+   * Dipanggil dengan "Yuna" tanpa perintah: dengarkan ucapan berikutnya tanpa tombol.
+   * capture = Promise<Blob | null> (null = diam saja).
+   */
+  async function listenHandsFree(capture) {
+    if (listening || controller) return false;
+    voice.stop();
+    handsFree = true;
+    setListening("on");
+    subtitle.note("Ya? Aku dengerin…");
+    avatar.setExpression("relaxed", 60, 0.6);
+    const blob = await capture;
+    if (!handsFree || listening !== "on") return true; // dibatalkan (Esc / tombol mic)
+    if (!blob) {
+      handsFree = false;
+      setListening("");
+      subtitle.hide();
+      avatar.setExpression("neutral", 0.1);
+      return true;
+    }
+    await finishListening(blob);
+    return true;
+  }
+
+  /** Perintah yang sudah terdengar bersama "Yuna, ..." → langsung dikirim. */
+  function sendHeard(text) {
+    if (controller || listening) return false;
+    send(text, { heard: true });
+    return true;
+  }
+
   /** Selesai bicara: rekaman → teks → dikirim seperti pesan biasa. */
-  async function finishListening() {
+  async function finishListening(recorded) {
     if (listening !== "on") return;
+    const fromWake = handsFree;
+    handsFree = false;
     setListening("busy");
     subtitle.note("", { thinking: true });
     try {
-      const blob = await recorder.stop();
+      const blob = fromWake ? recorded : await recorder.stop();
       const text = blob ? (await transcribe(blob)).trim() : "";
       setListening("");
       if (text) send(text, { heard: true });
@@ -235,7 +269,10 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
 
   function cancelListening() {
     if (listening !== "on") return false;
-    recorder.cancel();
+    if (handsFree) {
+      handsFree = false;
+      onCancelHandsFree?.();
+    } else recorder.cancel();
     setListening("");
     subtitle.hide();
     avatar.setExpression("neutral", 0.1);
@@ -253,7 +290,7 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
   el.addEventListener("click", (e) => {
     const act = e.target.closest("button")?.dataset.act;
     if (act === "close") hide();
-    if (act === "mic") listening === "on" ? finishListening() : listen();
+    if (act === "mic") handsFree ? cancelListening() : listening === "on" ? finishListening() : listen();
     if (act === "screen" && !controller && !listening) {
       const extra = input.value.trim();
       input.value = "";
@@ -301,6 +338,8 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
       return Boolean(controller) || Boolean(listening);
     },
     listen,
+    listenHandsFree,
+    sendHeard,
     finishListening,
     cancelListening,
     get listening() {

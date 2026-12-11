@@ -106,3 +106,55 @@ def test_screen_error_is_reported(monkeypatch):
 
 def test_screen_endpoint(client, fake_capture):
     assert client.post("/api/screen").json() == {"filename": "layar-20261201-090000.png"}
+
+
+# ------------------------------------------------------------------ wake word "Yuna"
+class ScriptedWhisper:
+    def __init__(self, text):
+        self.text = text
+        self.calls = []
+
+    def transcribe(self, path, **kw):
+        self.calls.append(kw)
+        return iter([SimpleNamespace(text=self.text)]), None
+
+
+@pytest.mark.parametrize(
+    "text, wake, command",
+    [
+        ("Yuna", True, ""),
+        ("Hai Yuna!", True, ""),
+        ("Oke, Juna, buka notepad", True, "buka notepad"),
+        ("yuuna tolong putar lagu", True, "tolong putar lagu"),
+        ("kemarin aku ngobrol sama temanku soal Yuna", False, ""),
+        ("selamat pagi semuanya", False, ""),
+        ("", False, ""),
+    ],
+)
+def test_split_wake(text, wake, command):
+    assert stt.split_wake(text) == (wake, command)
+
+
+def test_wake_endpoint_uses_small_model_then_main_model_for_the_command(client, monkeypatch):
+    quick, full = ScriptedWhisper("Yuna buka note pad"), ScriptedWhisper("Yuna, buka Notepad.")
+    monkeypatch.setattr(stt, "_load_wake", lambda: quick)
+    monkeypatch.setattr(stt, "_load", lambda: full)
+    r = client.post("/api/stt/wake", files={"audio": ("ucapan.wav", b"RIFF-audio", "audio/wav")})
+    assert r.json() == {"wake": True, "command": "buka Notepad."}
+    assert quick.calls[0]["beam_size"] == 1 and "Yuna" in quick.calls[0]["initial_prompt"]
+    assert len(full.calls) == 1
+
+
+def test_wake_endpoint_skips_main_model_when_not_called(client, monkeypatch):
+    quick, full = ScriptedWhisper("halo semuanya"), ScriptedWhisper("x")
+    monkeypatch.setattr(stt, "_load_wake", lambda: quick)
+    monkeypatch.setattr(stt, "_load", lambda: full)
+    r = client.post("/api/stt/wake", files={"audio": ("ucapan.wav", b"RIFF-audio", "audio/wav")})
+    assert r.json() == {"wake": False, "command": ""}
+    assert full.calls == []
+
+
+def test_wake_endpoint_rejects_long_audio(client):
+    big = b"x" * (stt.MAX_WAKE_BYTES + 1)
+    r = client.post("/api/stt/wake", files={"audio": ("ucapan.wav", big, "audio/wav")})
+    assert r.status_code == 400

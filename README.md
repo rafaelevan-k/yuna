@@ -137,6 +137,7 @@ The defaults work for most setups. To change something, copy `backend/.env.examp
 | `YUNA_MAX_UPLOAD_MB` | Largest file you can attach | `20` |
 | `YUNA_AIVIS_URL` | Address of the AivisSpeech engine | `http://127.0.0.1:10101` |
 | `YUNA_STT_MODEL` | Whisper model for speech-to-text: `tiny`, `base`, `small`, `medium`, `large-v3` or `large-v3-turbo` | `large-v3-turbo` |
+| `YUNA_STT_WAKE_MODEL` | Small Whisper model that listens for "Yuna" when the desktop wake word is on | `base` |
 | `YUNA_STT_LANGUAGE` | Language you speak, or empty to detect it | `id` |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, ... | Provide keys through the environment instead of the settings panel | none |
 

@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     # Speech-to-text lokal (faster-whisper): model tiny/base/small/medium/large-v3/large-v3-turbo, bahasa ("" = deteksi otomatis)
     stt_model: str = "large-v3-turbo"
     stt_language: str = "id"
+    # Model kecil yang terus mendengarkan "Yuna" (wake word di Yuna Desktop). Cepat di CPU.
+    stt_wake_model: str = "base"
 
     # Origin tambahan (mis. domain Vercel), dipisah koma
     allowed_origins: str = ""

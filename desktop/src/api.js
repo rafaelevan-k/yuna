@@ -135,9 +135,23 @@ export async function transcribe(blob) {
   return (await res.json()).text;
 }
 
-/** Siapkan model speech-to-text di latar belakang (rekaman pertama jadi cepat). */
-export function warmUpSpeech() {
-  return fetch(`${API_BASE}/api/stt/warmup`, { method: "POST" }).catch(() => {});
+/** Siapkan model speech-to-text di latar belakang (rekaman pertama jadi cepat). wake = juga model wake word. */
+export function warmUpSpeech(wake = false) {
+  return fetch(`${API_BASE}/api/stt/warmup${wake ? "?wake=true" : ""}`, { method: "POST" }).catch(() => {});
+}
+
+/** Potongan ucapan (WAV) → { wake, command }: apakah Yuna dipanggil, dan perintah setelahnya. */
+export async function detectWake(wav) {
+  const form = new FormData();
+  form.append("audio", wav, "ucapan.wav");
+  let res;
+  try {
+    res = await fetch(`${API_BASE}/api/stt/wake`, { method: "POST", body: form });
+  } catch {
+    throw new Error(offline());
+  }
+  if (!res.ok) throw await errorFrom(res);
+  return res.json();
 }
 
 // ------------------------------------------------------------------ model kustom (VRM)

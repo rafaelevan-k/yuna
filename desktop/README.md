@@ -81,6 +81,11 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **Call her by name.** Turn on **Panggil dengan "Yuna"** in Settings, **Sistem**. Say "Yuna" and
+  she comes over and listens to what you say next, or say it all at once: "Yuna, buka notepad".
+  The microphone stays on, but speech is cut into short pieces on this PC and checked by a small
+  local Whisper model (`YUNA_STT_WAKE_MODEL`, default `base`, downloaded once, about 145 MB); nothing
+  is sent to the internet. She does not listen while she is speaking herself.
 - **She keeps herself busy.** Now and then she jumps onto the window you are using and sits on
   its top edge, legs dangling; drag the window and she rides along, close or maximize it and she
   hops down. You can also drop her onto a window. She sometimes sits on the floor, falls asleep

@@ -12,6 +12,7 @@
  *  - pengingat ("ingatkan aku meeting jam 3") → Yuna datang ke kursor, melambai, dan mengucapkannya
  *  - saat idle: duduk di atas jendela aktif atau di lantai, tertidur saat malam / PC lama tidak
  *    dipakai, bergoyang saat Spotify / Apple Music memutar lagu
+ *  - wake word (kalau dinyalakan): "Yuna" → datang dan mendengarkan; "Yuna, buka notepad" → langsung dikerjakan
  */
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
@@ -27,6 +28,7 @@ import { createRecorder } from "./recorder.js";
 import { reminderLine, startReminders } from "./reminders.js";
 import { createSubtitle } from "./subtitle.js";
 import { createVoice } from "./voice.js";
+import { createWakeWord } from "./wake.js";
 
 const container = document.getElementById("yuna");
 const desktop = await createDesktop();
@@ -61,7 +63,44 @@ const chat = createChat({
     if (open) touched();
   },
   onSending: (sending) => desktop.hideFromCapture(sending),
+  onCancelHandsFree: () => wake.cancelCommand(),
 });
+
+// ------------------------------------------------------------------ wake word "Yuna"
+/**
+ * Tidak mendengarkan selama Yuna bicara (supaya tidak mendengar dirinya sendiri), sedang
+ * menjawab / mendengarkan lewat Ctrl+Alt, dipegang, atau sedang kenalan.
+ */
+const wake = createWakeWord({
+  paused: () => voice.speaking || chat.busy || recorder.recording || pointer.down || chat.naming,
+  onWake(command) {
+    touched();
+    if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
+    else avatar.setExpression("happy", 2);
+    avatar.wave(1.2);
+    if (command) chat.sendHeard(command);
+    else chat.listenHandsFree(wake.captureCommand());
+  },
+});
+
+let wakeBackendReady = false;
+let wakeFailed = false;
+function applyWake() {
+  const on = prefs.wake && wakeBackendReady; // potongan suara diperiksa backend
+  if (on === wake.on) return;
+  wake.set(on).then(
+    () => {
+      wakeFailed = false;
+      if (on) warmUpSpeech(true);
+    },
+    (err) => {
+      console.warn("wake word:", err);
+      if (wakeFailed) return;
+      wakeFailed = true;
+      chat.peek(`Aku nggak bisa pakai mikrofonnya buat dengerin namaku, ${userName()}. Cek izin mikrofon di Windows ya.`, 7000);
+    },
+  );
+}
 
 // ------------------------------------------------------------------ preferensi (dari Pengaturan)
 /** Setengah badan: Yuna berdiri di tepi bawah layar seperti VTuber, tidak jalan-jalan sendiri. */
@@ -78,6 +117,7 @@ function applyPrefs(next = prefs) {
   container.style.width = `${avatar.width}px`;
   container.style.height = `${avatar.height}px`;
   if (avatar.loaded) applyModel();
+  applyWake();
 }
 
 let modelBackendReady = backendUp;
@@ -104,7 +144,7 @@ addEventListener("resize", () => {
 });
 brain.setWidth(innerWidth);
 brain.setHeight(innerHeight);
-if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice, subtitle }; // untuk debug di devtools
+if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice, subtitle, wake }; // untuk debug di devtools
 
 /** Posisi kanvas di layar: kaki Yuna di (brain.x, lantai - brain.y). */
 const canvasLeft = () => brain.x - avatar.width / 2;
@@ -312,6 +352,8 @@ async function onBackend(status) {
   if (status === "starting") return;
   if (status === "ready") {
     watchReminders();
+    wakeBackendReady = true;
+    applyWake();
     if (!modelBackendReady) {
       modelBackendReady = true;
       applyModel(); // model kustom baru bisa diambil sekarang
