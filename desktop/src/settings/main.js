@@ -424,6 +424,135 @@ $("reminders-retry").addEventListener("click", loadReminders);
 addEventListener("focus", loadReminders);
 setInterval(() => document.visibilityState === "visible" && loadReminders(), 30_000);
 
+// ------------------------------------------------------------------ kalender
+/** Google Calendar (backend: /api/calendar). Login lewat browser; halaman ini memantau statusnya. */
+let calendarAuthUrl = "";
+let calendarPoll = null;
+
+async function loadCalendar() {
+  let status;
+  try {
+    status = await api("/api/calendar");
+  } catch {
+    $("calendar-offline").hidden = false;
+    $("calendar-panel").hidden = true;
+    return;
+  }
+  $("calendar-offline").hidden = true;
+  $("calendar-panel").hidden = false;
+  $("calendar-connected").hidden = !status.connected;
+  $("calendar-form").hidden = status.connected;
+  if (document.activeElement !== $("calendar-client-id")) $("calendar-client-id").value = status.client_id;
+  $("calendar-client-secret").placeholder = status.secret_set ? "Tersimpan (isi untuk mengganti)" : "GOCSPX-…";
+  if (status.connected) {
+    $("calendar-account").textContent = status.account || "Google Calendar";
+    $("calendar-remind").value = String(status.remind_minutes);
+    loadCalendarEvents();
+  }
+  return status;
+}
+
+async function loadCalendarEvents() {
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  try {
+    const { events } = await api("/api/calendar/events?days=7");
+    $("calendar-events").replaceChildren(
+      ...events.map((e) => {
+        const li = el("li");
+        const what = el("div", { className: "what" });
+        const day = whenText(e.start);
+        const when = e.all_day ? `${day.replace(/ \d\d\.\d\d$/, "")}, seharian` : day;
+        what.append(
+          el("strong", { textContent: e.title }),
+          el("span", { textContent: e.location ? `${when} · ${e.location}` : when }),
+        );
+        li.append(what);
+        return li;
+      }),
+    );
+    $("calendar-empty").hidden = events.length > 0;
+  } catch (err) {
+    $("calendar-events").replaceChildren();
+    $("calendar-empty").hidden = true;
+    setStatus($("calendar-status"), mailError(err), true);
+  }
+}
+
+function stopCalendarPoll() {
+  clearInterval(calendarPoll);
+  calendarPoll = null;
+}
+
+$("calendar-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const clientId = $("calendar-client-id").value.trim();
+  if (!clientId) {
+    $("calendar-client-id").focus();
+    return setStatus($("calendar-connect-status"), "Isi Client ID dulu.", true);
+  }
+  $("calendar-connect").disabled = true;
+  try {
+    const secret = $("calendar-client-secret").value.trim();
+    await api("/api/calendar/client", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ client_id: clientId, client_secret: secret || null }),
+    });
+    $("calendar-client-secret").value = "";
+    ({ auth_url: calendarAuthUrl } = await api("/api/calendar/connect", { method: "POST" }));
+    $("calendar-copy-link").hidden = false;
+    setStatus($("calendar-connect-status"), "Selesaikan login di browser yang terbuka…");
+    stopCalendarPoll();
+    calendarPoll = setInterval(async () => {
+      const status = await loadCalendar().catch(() => null);
+      const login = status?.login?.state;
+      if (login === "waiting") return;
+      stopCalendarPoll();
+      $("calendar-connect").disabled = false;
+      $("calendar-copy-link").hidden = true;
+      if (status?.connected) setStatus($("calendar-status"), "Google Calendar tersambung!");
+      else setStatus($("calendar-connect-status"), status?.login?.error || "Login tidak selesai. Coba lagi.", true);
+    }, 2000);
+  } catch (err) {
+    $("calendar-connect").disabled = false;
+    setStatus($("calendar-connect-status"), mailError(err), true);
+  }
+});
+$("calendar-copy-link").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(calendarAuthUrl);
+    setStatus($("calendar-connect-status"), "Link login disalin. Tempel di browser kalau tidak terbuka sendiri.");
+  } catch {
+    setStatus($("calendar-connect-status"), "Link tidak bisa disalin.", true);
+  }
+});
+$("calendar-remind").addEventListener("change", async (e) => {
+  try {
+    await api("/api/calendar/settings", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ remind_minutes: Number(e.target.value) }),
+    });
+    setStatus($("calendar-status"), Number(e.target.value) ? "Tersimpan." : "Yuna tidak akan mengingatkan sebelum acara.");
+  } catch (err) {
+    setStatus($("calendar-status"), mailError(err), true);
+  }
+});
+$("calendar-disconnect").addEventListener("click", async () => {
+  $("calendar-disconnect").disabled = true;
+  try {
+    await api("/api/calendar/disconnect", { method: "POST" });
+    await loadCalendar();
+    setStatus($("calendar-connect-status"), "Google Calendar diputuskan dan izinnya dicabut.");
+  } catch (err) {
+    setStatus($("calendar-status"), mailError(err), true);
+  } finally {
+    $("calendar-disconnect").disabled = false;
+  }
+});
+$("calendar-retry").addEventListener("click", loadCalendar);
+addEventListener("focus", () => calendarPoll || loadCalendar());
+
 // ------------------------------------------------------------------ email
 /** Email terjadwal (backend: /api/mail). Draf dari chat juga muncul di sini untuk disetujui. */
 let emails = [];
@@ -887,6 +1016,7 @@ tauri?.listen("backend", ({ payload }) => {
     loadReminders();
     loadMemory();
     loadMail();
+    loadCalendar();
   } else finishRestart("error", `Backend gagal dinyalakan lagi: ${payload}`);
 });
 
@@ -1101,3 +1231,4 @@ loadAvatars();
 loadReminders();
 loadMemory();
 loadMail();
+loadCalendar();

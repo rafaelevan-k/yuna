@@ -76,7 +76,7 @@ def test_todays_reminders_only():
     store.add_reminder("meeting tim", now + timedelta(hours=2))
     store.add_reminder("bayar listrik", now + timedelta(days=1))
     store.add_reminder("sudah lewat", now - timedelta(hours=1))
-    assert briefing.todays_reminders(now) == [{"text": "meeting tim", "time": "jam 10.00"}]
+    assert briefing.todays_schedule(now) == [{"text": "meeting tim", "time": "jam 10.00"}]
 
 
 def test_template_when_no_model(online, no_model, client):

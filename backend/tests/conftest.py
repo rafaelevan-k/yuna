@@ -66,6 +66,21 @@ def data_dir(tmp_path, monkeypatch):
         raise AssertionError("test mencoba mengirim email sungguhan")
 
     monkeypatch.setattr(sender, "send", no_smtp)
+    # Jangan pernah memanggil Google sungguhan
+    from app.services.gcal import api as gcal_api, assistant as gcal_assistant, oauth as gcal_oauth
+
+    def no_google(*args, **kwargs):
+        raise AssertionError("test mencoba memanggil Google sungguhan")
+
+    monkeypatch.setattr(gcal_api, "_send", no_google)
+    monkeypatch.setattr(gcal_oauth, "_token_request", no_google)
+    monkeypatch.setattr(gcal_oauth.webbrowser, "open", lambda url: True)
+    monkeypatch.setattr(gcal_oauth, "_revoke", no_google)
+    gcal_api.clear_cache()
+    gcal_assistant._undo.clear()
+    gcal_oauth.stop()
+    gcal_oauth._token.update(value="", expires=0.0)
+    gcal_oauth._set_status("idle")
     # Anggap Spotify / Apple Music tidak terpasang, kecuali test-nya mengatur sendiri
     from app.services.system_actions import media
 

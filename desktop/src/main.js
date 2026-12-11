@@ -26,6 +26,7 @@ import { API_BASE, getBriefing, getProfile, userName, warmUpSpeech } from "./api
 import { createDesktop } from "./desktop.js";
 import { DEFAULT_PREFS, loadPrefs, modelSource } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
+import { eventLine, startCalendarNotices } from "./calendar.js";
 import { mailLine, startMailNotices } from "./mail.js";
 import { reminderLine, startReminders } from "./reminders.js";
 import { createSubtitle } from "./subtitle.js";
@@ -302,6 +303,7 @@ async function nextReminder() {
 
 let stopReminders = null;
 let stopMailNotices = null;
+let stopCalendarNotices = null;
 function watchReminders() {
   stopReminders ??= startReminders(API_BASE, (reminder) => {
     reminderQueue.push(reminderLine(reminder, userName()));
@@ -309,6 +311,10 @@ function watchReminders() {
   });
   stopMailNotices ??= startMailNotices(API_BASE, (email) => {
     reminderQueue.push(mailLine(email, userName()));
+    nextReminder();
+  });
+  stopCalendarNotices ??= startCalendarNotices(API_BASE, (event) => {
+    reminderQueue.push(eventLine(event, userName()));
     nextReminder();
   });
 }

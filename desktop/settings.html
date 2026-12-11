@@ -39,6 +39,7 @@
         <a href="#look">Penampilan</a>
         <a href="#move">Gerakan</a>
         <a href="#remind">Pengingat</a>
+        <a href="#calendar">Kalender</a>
         <a href="#mail">Email</a>
         <a href="#memory">Memori</a>
         <a href="#ai">Otak AI</a>
@@ -275,6 +276,71 @@
               <p class="status" id="briefing-status" role="status"></p>
             </div>
           </form>
+        </div>
+      </section>
+
+      <section id="calendar" aria-labelledby="h-calendar">
+        <h2 id="h-calendar">Kalender</h2>
+        <p class="lead">
+          Sambungkan Google Calendar supaya Yuna bisa membacakan acaramu di briefing pagi, mengingatkan sebelum acara
+          mulai, dan menjawab "besok aku ada acara apa?" atau "tambahkan rapat Jumat jam 2 ke kalender".
+        </p>
+        <div class="card padded">
+          <div class="notice" id="calendar-offline" hidden>
+            <p>Backend Yuna belum bisa dihubungi, jadi kalender belum bisa dimuat.</p>
+            <button type="button" id="calendar-retry" class="secondary">Coba lagi</button>
+          </div>
+          <div id="calendar-panel" hidden>
+            <div id="calendar-connected" hidden>
+              <p class="calendar-account">Tersambung ke <strong id="calendar-account"></strong></p>
+              <div class="field">
+                <label for="calendar-remind">Ingatkan sebelum acara</label>
+                <select id="calendar-remind">
+                  <option value="0">Tidak usah</option>
+                  <option value="5">5 menit sebelumnya</option>
+                  <option value="10">10 menit sebelumnya</option>
+                  <option value="15">15 menit sebelumnya</option>
+                  <option value="30">30 menit sebelumnya</option>
+                  <option value="60">1 jam sebelumnya</option>
+                </select>
+              </div>
+              <h3>Acara 7 hari ke depan</h3>
+              <ul class="reminder-list" id="calendar-events" aria-label="Acara 7 hari ke depan"></ul>
+              <p class="hint reminder-empty" id="calendar-empty" hidden>Tidak ada acara.</p>
+              <div class="actions">
+                <button type="button" id="calendar-disconnect" class="secondary">Putuskan</button>
+                <p class="status" id="calendar-status" role="status"></p>
+              </div>
+            </div>
+
+            <form id="calendar-form" novalidate hidden>
+              <details class="calendar-steps">
+                <summary>Cara membuat Client ID (sekali saja, gratis)</summary>
+                <ol>
+                  <li>Buka console.cloud.google.com, buat project baru (mis. "Yuna").</li>
+                  <li>APIs &amp; Services → Library → aktifkan <strong>Google Calendar API</strong>.</li>
+                  <li>OAuth consent screen: pilih <strong>External</strong>, isi nama aplikasi dan email-mu, tambahkan
+                    email-mu sebagai test user. Supaya tidak perlu login ulang tiap 7 hari, tekan <strong>Publish app</strong>
+                    (tidak perlu verifikasi untuk dipakai sendiri; saat login, pilih "Lanjutkan" di peringatan Google).</li>
+                  <li>Credentials → Create credentials → OAuth client ID → jenis <strong>Desktop app</strong>.</li>
+                  <li>Salin Client ID dan Client secret ke sini, lalu tekan Sambungkan.</li>
+                </ol>
+              </details>
+              <div class="field">
+                <label for="calendar-client-id">Client ID</label>
+                <input id="calendar-client-id" maxlength="200" autocomplete="off" spellcheck="false" placeholder="1234-abc.apps.googleusercontent.com" />
+              </div>
+              <div class="field">
+                <label for="calendar-client-secret">Client secret</label>
+                <input id="calendar-client-secret" type="password" maxlength="200" autocomplete="off" spellcheck="false" placeholder="GOCSPX-…" />
+              </div>
+              <div class="actions">
+                <button type="submit" id="calendar-connect" class="primary">Sambungkan</button>
+                <button type="button" id="calendar-copy-link" class="secondary" hidden>Salin link login</button>
+                <p class="status" id="calendar-connect-status" role="status"></p>
+              </div>
+            </form>
+          </div>
         </div>
       </section>
 

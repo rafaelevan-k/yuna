@@ -81,6 +81,12 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **Google Calendar.** Connect it in Settings, **Kalender**, with your own OAuth client (a free
+  "Desktop app" client in Google Cloud Console; the steps are in Settings). Login happens in your
+  browser and the refresh token stays in `backend/data/calendar.json`. Yuna then reads today's events
+  in the morning briefing, says "10 minutes until …" before each event (5 to 60 minutes, or off),
+  answers "besok aku ada acara apa?" and adds events: "tambahkan rapat tim Jumat jam 2 ke kalender"
+  ("batalin" right after removes it again). Only the `calendar.events` scope is requested.
 - **Scheduled email.** Ask in chat, e.g. "the 20th is the office gathering at 7 pm, write an email
   to tim@kantor.com and send it the day before at 9". Yuna adds a reminder for the event, shows the
   draft and schedules it only after you answer "ya" (or approve it in Settings, **Email**). The

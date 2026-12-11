@@ -128,8 +128,16 @@ def todays_reminders(now: datetime | None = None) -> list[dict]:
     for r in reminder_store.list_reminders():
         due = datetime.fromisoformat(r["due_at"])
         if now <= due < end:
-            items.append({"text": r["text"], "time": describe_time(due, now)})
+            items.append({"text": r["text"], "time": describe_time(due, now), "start": due.isoformat(timespec="minutes")})
     return items
+
+
+def todays_schedule(now: datetime | None = None) -> list[dict]:
+    """Acara Google Calendar (kalau tersambung) + pengingat Yuna hari ini, urut waktu."""
+    from app.services.gcal.assistant import todays_events  # gcal → llm → prompts → system_actions
+
+    items = todays_events(now) + todays_reminders(now)
+    return [{"text": i["text"], "time": i["time"]} for i in sorted(items, key=lambda i: i["start"])]
 
 
 def describe_schedule(items: list[dict]) -> str:
@@ -187,7 +195,7 @@ def template(name: str, now: datetime, w: dict | None, schedule: list[dict], hea
     if schedule:
         parts.append("Jadwalmu hari ini: " + describe_schedule(schedule) + ".")
     else:
-        parts.append("Belum ada jadwal yang kamu titipkan ke aku hari ini.")
+        parts.append("Hari ini jadwalmu kosong.")
     if headlines:
         parts.append("Berita hari ini: " + "; ".join(h["title"] for h in headlines) + ".")
     parts.append("Semangat ya hari ini!")
@@ -200,7 +208,7 @@ def build(now: datetime | None = None) -> dict:
     data = profile.public_profile()
     name = data["name"] or profile.FALLBACK_NAME
     w = weather(data["city"])
-    schedule = todays_reminders(now)
+    schedule = todays_schedule(now)
     headlines = news(data["news_topic"])
     text = ""
     cfg = get_model_config()

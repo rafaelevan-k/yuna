@@ -91,6 +91,10 @@ class Settings(BaseSettings):
         return self.data_dir / "mail.json"
 
     @property
+    def calendar_path(self) -> Path:
+        return self.data_dir / "calendar.json"
+
+    @property
     def settings_path(self) -> Path:
         return self.data_dir / "settings.json"
 
