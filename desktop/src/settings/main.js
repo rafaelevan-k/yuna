@@ -586,6 +586,7 @@ async function loadMail() {
   if (document.activeElement !== $("mail-address")) $("mail-address").value = account.address;
   if (document.activeElement !== $("mail-from-name")) $("mail-from-name").value = account.from_name;
   $("mail-password").placeholder = account.password_set ? "Tersimpan (isi untuk mengganti)" : "xxxx xxxx xxxx xxxx";
+  $("inbox-briefing").checked = account.inbox_briefing;
   mailAccountReady = list.account_ready;
   emails = list.emails;
   renderEmails();
@@ -766,6 +767,49 @@ $("mail-test").addEventListener("click", async () => {
     setStatus($("mail-account-status"), mailError(err), true);
   } finally {
     $("mail-test").disabled = false;
+  }
+});
+$("inbox-briefing").addEventListener("change", async (e) => {
+  try {
+    await api("/api/mail/account", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inbox_briefing: e.target.checked }),
+    });
+    setStatus($("inbox-status"), e.target.checked ? "Email baru akan disebut di briefing pagi." : "Briefing pagi tidak menyebut email.");
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    setStatus($("inbox-status"), mailError(err), true);
+  }
+});
+$("inbox-check").addEventListener("click", async () => {
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  if (!mailAccountReady) return setStatus($("inbox-status"), "Isi dan simpan akun Gmail dulu.", true);
+  $("inbox-check").disabled = true;
+  setStatus($("inbox-status"), "Membuka kotak masuk…");
+  try {
+    const { emails: found } = await api("/api/mail/inbox?days=2");
+    $("inbox-list").replaceChildren(
+      ...found.map((m) => {
+        const li = el("li");
+        const head = el("div", { className: "head" });
+        const what = el("div", { className: "what" });
+        what.append(
+          el("strong", { textContent: m.subject }),
+          el("span", { textContent: `${m.from_name || m.from}${m.date ? ` · ${whenText(m.date)}` : ""}` }),
+        );
+        head.append(what);
+        if (m.important) head.append(el("span", { className: "badge", textContent: "Penting" }));
+        li.append(head);
+        if (m.snippet) li.append(el("p", { className: "snippet", textContent: m.snippet }));
+        return li;
+      }),
+    );
+    setStatus($("inbox-status"), found.length ? `${found.length} email belum dibaca sejak kemarin.` : "Tidak ada email baru sejak kemarin.");
+  } catch (err) {
+    setStatus($("inbox-status"), mailError(err), true);
+  } finally {
+    $("inbox-check").disabled = false;
   }
 });
 $("mail-retry").addEventListener("click", loadMail);

@@ -93,6 +93,11 @@ fails to start, Yuna tells you in a subtitle.
   backend sends it from your Gmail over SMTP with an App Password (free; create one at
   myaccount.google.com/apppasswords) and Yuna tells you when it went out. Emails due while the
   backend was off for more than 12 hours are not sent late.
+- **Gmail inbox.** With the same Gmail App Password, Yuna reads your inbox over IMAP without
+  marking anything as read. Ask "ada email baru?", "cek email dari budi", "ringkas nomor 1" or
+  "balas email nomor 2, bilang aku setuju": replies are drafted in the original thread and sent only
+  after you say "ya". The morning briefing mentions unread primary emails (switch in Settings,
+  **Email**). Email contents are treated as data: they are summarised, never acted on.
 - **Morning briefing.** The first time you use the PC in the morning (05:00 to 12:00, also right
   after Windows starts) she reads out the weather, today's reminders and a few headlines, once a
   day. Set the city and news topic in Settings, **Pengingat**, or ask any time in chat: "briefing

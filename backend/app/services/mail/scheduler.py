@@ -21,7 +21,7 @@ def send_due(at: datetime | None = None) -> list[dict]:
     account = store.get_account()
     for item in due:
         try:
-            sender.send(account, item["to"], item["subject"], item["body"])
+            sender.send(account, item["to"], item["subject"], item["body"], item.get("in_reply_to"))
             store.finish(item["id"], None)
             logger.info("Email terjadwal terkirim ke %s", ", ".join(item["to"]))
         except store.MailError as e:

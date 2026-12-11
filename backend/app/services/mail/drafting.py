@@ -200,6 +200,8 @@ def answer_pending(session_id: str | None, message: str) -> str | None:
             return "Drafnya sudah tidak ada (mungkin sudah dihapus di Pengaturan)."
         except store.MailError as e:
             return f"Belum bisa aku jadwalkan: {e}"
+        if email.get("send_asap"):
+            return f"Siap, {name}! Balasan ke {', '.join(email['to'])} aku kirim sebentar lagi."
         when = describe_time(datetime.fromisoformat(email["send_at"]), store.now())
         return f"Siap, {name}! Email ke {', '.join(email['to'])} aku kirim {when}. Kalau berubah pikiran, batalkan di Pengaturan → Email."
     if meaningful and set(meaningful) <= _NO | {"jadi", "usah"} | _FILLER:

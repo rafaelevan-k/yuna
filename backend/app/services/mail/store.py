@@ -51,7 +51,10 @@ def _read() -> dict:
     account = data.get("account") if isinstance(data.get("account"), dict) else {}
     emails = [e for e in data.get("emails") or [] if isinstance(e, dict) and e.get("id") and e.get("status") in STATUSES]
     return {
-        "account": {k: str(account.get(k) or "") for k in ("address", "app_password", "from_name")},
+        "account": {
+            **{k: str(account.get(k) or "") for k in ("address", "app_password", "from_name")},
+            "inbox_briefing": account.get("inbox_briefing") is not False,  # email penting di briefing pagi
+        },
         "emails": emails,
     }
 
@@ -133,13 +136,17 @@ def public_account() -> dict:
         "address": account["address"],
         "from_name": account["from_name"],
         "password_set": bool(account["app_password"]),
+        "inbox_briefing": account["inbox_briefing"],
     }
 
 
-def set_account(address: str | None = None, app_password: str | None = None, from_name: str | None = None) -> dict:
+def set_account(address: str | None = None, app_password: str | None = None, from_name: str | None = None,
+                inbox_briefing: bool | None = None) -> dict:
     with _lock:
         data = _read()
         account = data["account"]
+        if inbox_briefing is not None:
+            account["inbox_briefing"] = bool(inbox_briefing)
         if address is not None:
             account["address"] = clean_address(address) if address.strip() else ""
         if app_password is not None:
@@ -159,7 +166,8 @@ def set_account(address: str | None = None, app_password: str | None = None, fro
 
 # ------------------------------------------------------------------ email terjadwal
 def _public(item: dict) -> dict:
-    return {k: item.get(k) for k in ("id", "to", "subject", "body", "send_at", "status", "event", "created_at", "sent_at", "error")}
+    keys = ("id", "to", "subject", "body", "send_at", "status", "event", "created_at", "sent_at", "error", "in_reply_to", "send_asap")
+    return {k: item.get(k) for k in keys}
 
 
 def list_emails() -> list[dict]:
@@ -172,7 +180,14 @@ def get_email(email_id: str) -> dict | None:
         return next((_public(e) for e in _read()["emails"] if e["id"] == email_id), None)
 
 
-def add_email(to, subject: str, body: str, send_at: datetime, event: dict | None = None, status: str = "draft") -> dict:
+_MESSAGE_ID = re.compile(r"^<[^<>\s]{3,900}>$")
+
+
+def add_email(to, subject: str, body: str, send_at: datetime, event: dict | None = None, status: str = "draft",
+              in_reply_to: str | None = None, send_asap: bool = False) -> dict:
+    """send_asap: balasan "kirim sekarang"; waktu kirimnya dimajukan ke 1 menit setelah disetujui."""
+    if in_reply_to and not _MESSAGE_ID.match(in_reply_to):
+        in_reply_to = None  # header rusak dari email asli: balas tanpa utas
     item = {
         "id": uuid.uuid4().hex,
         "to": clean_recipients(to),
@@ -185,6 +200,8 @@ def add_email(to, subject: str, body: str, send_at: datetime, event: dict | None
         "sent_at": None,
         "error": None,
         "notified": False,
+        "in_reply_to": in_reply_to,
+        "send_asap": send_asap,
     }
     with _lock:
         data = _read()
@@ -229,6 +246,8 @@ def approve(email_id: str) -> dict:
             raise KeyError(email_id)
         if item["status"] in ("sending", "sent"):
             raise MailError("Email ini sudah terkirim.")
+        if item.get("send_asap"):
+            item["send_at"] = (now() + timedelta(minutes=1)).replace(microsecond=0).isoformat(timespec="seconds")
         clean_send_at(datetime.fromisoformat(item["send_at"]))
         item.update(status="scheduled", error=None, notified=False)
         _write(data)

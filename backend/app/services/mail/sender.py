@@ -11,23 +11,26 @@ from app.services.mail.store import MailError
 TIMEOUT = 20
 
 
-def build_message(account: dict, to: list[str], subject: str, body: str) -> EmailMessage:
+def build_message(account: dict, to: list[str], subject: str, body: str, in_reply_to: str | None = None) -> EmailMessage:
     msg = EmailMessage()
     msg["From"] = formataddr((account["from_name"], account["address"])) if account["from_name"] else account["address"]
     msg["To"] = ", ".join(to)
     msg["Subject"] = subject
     msg["Date"] = formatdate(localtime=True)
     msg["Message-ID"] = make_msgid(domain=account["address"].rsplit("@", 1)[-1])
+    if in_reply_to:  # balasan masuk ke utas email aslinya
+        msg["In-Reply-To"] = in_reply_to
+        msg["References"] = in_reply_to
     msg.set_content(body)
     return msg
 
 
-def send(account: dict, to: list[str], subject: str, body: str) -> None:
+def send(account: dict, to: list[str], subject: str, body: str, in_reply_to: str | None = None) -> None:
     """Kirim sekarang. Error dilempar sebagai MailError dengan pesan yang bisa dibaca pengguna."""
     if not account.get("address") or not account.get("app_password"):
         raise MailError("Akun email pengirim belum diatur.")
     settings = get_settings()
-    msg = build_message(account, to, subject, body)
+    msg = build_message(account, to, subject, body, in_reply_to)
     try:
         with smtplib.SMTP_SSL(settings.smtp_host, settings.smtp_port, timeout=TIMEOUT, context=ssl.create_default_context()) as smtp:
             smtp.login(account["address"], account["app_password"])

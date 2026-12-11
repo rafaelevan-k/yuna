@@ -26,7 +26,7 @@ def account():
 @pytest.fixture
 def outbox(monkeypatch):
     sent = []
-    monkeypatch.setattr(sender, "send", lambda account, to, subject, body: sent.append((account["address"], to, subject, body)))
+    monkeypatch.setattr(sender, "send", lambda account, to, subject, body, in_reply_to=None: sent.append((account["address"], to, subject, body)))
     return sent
 
 
@@ -36,7 +36,8 @@ def later(**kw):
 
 # ------------------------------------------------------------------ akun & validasi
 def test_account_hides_password_and_strips_spaces(account):
-    assert store.public_account() == {"address": "revs@gmail.com", "from_name": "Revs", "password_set": True}
+    assert store.public_account() == {"address": "revs@gmail.com", "from_name": "Revs", "password_set": True,
+                                      "inbox_briefing": True}
     assert store.get_account()["app_password"] == "abcdefghijklmnop"
 
 

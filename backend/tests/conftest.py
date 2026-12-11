@@ -61,6 +61,14 @@ def data_dir(tmp_path, monkeypatch):
     from app.services.mail import drafting, sender
 
     drafting._pending.clear()
+    from app.services.mail import inbox, reading
+
+    reading._listed.clear()
+
+    def no_imap(*args, **kwargs):
+        raise AssertionError("test mencoba membuka Gmail sungguhan")
+
+    monkeypatch.setattr(inbox, "_connect", no_imap)
 
     def no_smtp(*args, **kwargs):
         raise AssertionError("test mencoba mengirim email sungguhan")

@@ -112,7 +112,7 @@ def handle_command(message: str, session_id: str | None = None) -> str | None:
     # import di sini: mail/briefing → llm → prompts → modul ini
     from app.services.briefing import handle_briefing_command
     from app.services.gcal.assistant import handle_calendar_command
-    from app.services.mail import drafting
+    from app.services.mail import drafting, reading
 
     reply = choice.answer_pending(session_id, message)
     if reply is None:
@@ -121,6 +121,8 @@ def handle_command(message: str, session_id: str | None = None) -> str | None:
         return reply
     # Email dulu: "tgl 20 ada gathering, buatin email ke …" juga mirip perintah pengingat
     if (reply := drafting.handle_email_request(message, session_id)) is not None:
+        return reply
+    if (reply := reading.handle_inbox_command(message, session_id)) is not None:  # "ada email baru?"
         return reply
     if (reply := handle_calendar_command(message, session_id)) is not None:  # sebelum pengingat: "tambahkan rapat jam 2"
         return reply

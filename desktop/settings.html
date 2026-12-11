@@ -383,6 +383,23 @@
               </div>
             </form>
 
+            <h3>Kotak masuk</h3>
+            <div class="row">
+              <div class="text">
+                <label for="inbox-briefing">Email baru di briefing pagi</label>
+                <p id="inbox-briefing-hint">
+                  Yuna menyebut email utama yang belum dibaca. Kamu juga bisa bertanya lewat chat: "ada email baru?",
+                  "ringkas nomor 1", "balas email nomor 2, bilang aku setuju". Email tidak ditandai sudah dibaca.
+                </p>
+              </div>
+              <input type="checkbox" id="inbox-briefing" class="switch" aria-describedby="inbox-briefing-hint" />
+            </div>
+            <div class="actions">
+              <button type="button" id="inbox-check" class="secondary">Cek kotak masuk</button>
+              <p class="status" id="inbox-status" role="status"></p>
+            </div>
+            <ul class="mail-list" id="inbox-list" aria-label="Email belum dibaca"></ul>
+
             <h3>Email terjadwal</h3>
             <ul class="mail-list" id="mail-list" aria-label="Email terjadwal"></ul>
             <p class="hint mail-empty" id="mail-empty">Belum ada email.</p>

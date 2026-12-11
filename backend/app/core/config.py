@@ -43,6 +43,8 @@ class Settings(BaseSettings):
     mail_scheduler: bool = True
     smtp_host: str = "smtp.gmail.com"
     smtp_port: int = 465
+    imap_host: str = "imap.gmail.com"
+    imap_port: int = 993
 
     # Origin tambahan (mis. domain Vercel), dipisah koma
     allowed_origins: str = ""

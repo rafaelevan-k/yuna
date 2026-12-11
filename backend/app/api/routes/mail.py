@@ -1,10 +1,10 @@
 """Email terjadwal: akun pengirim (Gmail + App Password), draf, persetujuan, dan kabar terkirim."""
 from datetime import datetime
 
-from fastapi import APIRouter, HTTPException, Path
+from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
-from app.services.mail import sender, store
+from app.services.mail import inbox, sender, store
 from app.services.mail.store import MailError
 
 router = APIRouter(prefix="/mail", tags=["mail"])
@@ -15,6 +15,7 @@ class AccountPatch(BaseModel):
     address: str | None = Field(None, max_length=254)
     app_password: str | None = Field(None, max_length=100)
     from_name: str | None = Field(None, max_length=60)
+    inbox_briefing: bool | None = None
 
 
 class NewEmail(BaseModel):
@@ -44,7 +45,7 @@ def read_account():
 @router.patch("/account")
 def update_account(body: AccountPatch):
     try:
-        return store.set_account(body.address, body.app_password, body.from_name)
+        return store.set_account(body.address, body.app_password, body.from_name, body.inbox_briefing)
     except MailError as e:
         raise _bad(e)
 
@@ -63,6 +64,15 @@ def test_account():
     except MailError as e:
         raise _bad(e)
     return {"sent_to": account["address"]}
+
+
+@router.get("/inbox")
+def read_inbox(days: int = Query(2, ge=1, le=30)):
+    """Email utama yang belum dibaca (tanpa menandainya sudah dibaca)."""
+    try:
+        return {"emails": [m.public() for m in inbox.unread(days=days)]}
+    except MailError as e:
+        raise _bad(e)
 
 
 @router.get("/emails")

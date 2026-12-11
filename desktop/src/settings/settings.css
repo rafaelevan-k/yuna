@@ -856,8 +856,23 @@ input#fact-text,
 #briefing-status:empty,
 #mail-account-status:empty,
 #mail-list-status:empty,
-#mail-status:empty {
+#mail-status:empty,
+#inbox-status:empty {
   display: none;
+}
+#mail > .card .row {
+  padding-left: 0;
+  padding-right: 0;
+}
+.mail-list .snippet {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 #mail-account-form h3 {
   margin-top: 0;

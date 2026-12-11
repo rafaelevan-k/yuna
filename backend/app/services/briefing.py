@@ -45,13 +45,14 @@ SYSTEM = (
     "tanpa emoji, tanpa link."
 )
 PROMPT = """Susun briefing pagi untuk {name} dari data berikut. Bahasa Indonesia santai, maksimal 90 kata.
-Urutan: sapaan selamat pagi, cuaca (sebut kalau perlu payung), jadwal hari ini, lalu 2-3 berita paling penting
-dalam satu kalimat pendek masing-masing. Lewati bagian yang datanya kosong tanpa menyebutnya. Tutup dengan
+Urutan: sapaan selamat pagi, cuaca (sebut kalau perlu payung), jadwal hari ini, email yang belum dibaca (siapa
+pengirimnya dan soal apa, singkat), lalu 2-3 berita paling penting dalam satu kalimat pendek masing-masing. Lewati bagian yang datanya kosong tanpa menyebutnya. Tutup dengan
 semangat singkat. Jangan mengarang apa pun di luar data.
 
 Waktu sekarang: {now}
 Cuaca: {weather}
 Jadwal hari ini: {schedule}
+Email belum dibaca: {inbox}
 Berita: {news}"""
 
 _geo_cache: dict[str, dict | None] = {}
@@ -144,6 +145,26 @@ def describe_schedule(items: list[dict]) -> str:
     return "; ".join(f"{i['text']} ({i['time']})" for i in items)
 
 
+# ------------------------------------------------------------------ email
+def inbox_summary() -> tuple[list[dict], int]:
+    """(email penting/utama yang belum dibaca, jumlahnya). Kosong kalau Gmail belum diatur atau gagal."""
+    from app.services.mail import inbox  # mail → llm → prompts → system_actions
+
+    try:
+        return inbox.briefing_items()
+    except Exception as e:  # offline / App Password salah: briefing tetap jalan
+        logger.warning("Kotak masuk untuk briefing gagal dibaca: %s", e)
+        return [], 0
+
+
+def describe_inbox(items: list[dict], total: int) -> str:
+    if not total:
+        return ""
+    listed = "; ".join(f"{i['from']}: {i['subject']}" + (" (penting)" if i["important"] else "") for i in items)
+    more = f"; dan {total - len(items)} lainnya" if total > len(items) else ""
+    return f"{total} email: {listed}{more}"
+
+
 # ------------------------------------------------------------------ berita
 def news(topic: str = "") -> list[dict]:
     """[{title, source}] berita hari ini, atau [] kalau gagal."""
@@ -187,7 +208,8 @@ def _greeting(now: datetime) -> str:
     return "Selamat malam"
 
 
-def template(name: str, now: datetime, w: dict | None, schedule: list[dict], headlines: list[dict]) -> str:
+def template(name: str, now: datetime, w: dict | None, schedule: list[dict], headlines: list[dict],
+             mail: tuple[list[dict], int] = ([], 0)) -> str:
     """Briefing tanpa model AI."""
     parts = [f"{_greeting(now)}, {name}!"]
     if w:
@@ -196,6 +218,11 @@ def template(name: str, now: datetime, w: dict | None, schedule: list[dict], hea
         parts.append("Jadwalmu hari ini: " + describe_schedule(schedule) + ".")
     else:
         parts.append("Hari ini jadwalmu kosong.")
+    items, total = mail
+    if total:
+        first = items[0]
+        others = f" dan {total - 1} lainnya" if total > 1 else ""
+        parts.append(f"Ada {total} email belum dibaca, salah satunya dari {first['from']} soal {first['subject']}{others}.")
     if headlines:
         parts.append("Berita hari ini: " + "; ".join(h["title"] for h in headlines) + ".")
     parts.append("Semangat ya hari ini!")
@@ -210,6 +237,7 @@ def build(now: datetime | None = None) -> dict:
     w = weather(data["city"])
     schedule = todays_schedule(now)
     headlines = news(data["news_topic"])
+    mail = inbox_summary()
     text = ""
     cfg = get_model_config()
     try:
@@ -220,6 +248,7 @@ def build(now: datetime | None = None) -> dict:
                 now=f"{now:%A %d %B %Y %H.%M}",
                 weather=describe_weather(w) or "(tidak ada)",
                 schedule=describe_schedule(schedule) or "(tidak ada)",
+                inbox=describe_inbox(*mail) or "(tidak ada)",
                 news="; ".join(h["title"] for h in headlines) or "(tidak ada)",
             ),
             max_tokens=500,
@@ -229,9 +258,10 @@ def build(now: datetime | None = None) -> dict:
     except Exception:
         logger.exception("Model gagal menyusun briefing, memakai templat")
     return {
-        "text": text or template(name, now, w, schedule, headlines),
+        "text": text or template(name, now, w, schedule, headlines, mail),
         "weather": w,
         "schedule": schedule,
+        "inbox": {"items": mail[0], "total": mail[1]},
         "news": headlines,
     }
 
