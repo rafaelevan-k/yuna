@@ -142,6 +142,7 @@ def test_news_skips_index_pages(monkeypatch):
             return [
                 {"title": "Berita Gaya Hidup Terkini - Tren Fashion", "source": "A"},
                 {"title": "INDEKS BERITA", "source": "A"},
+                {"title": "Kumpulan Berita Keuangan Terbaru Dan Terkini Indonesia", "source": "A"},
                 {"title": "Harga beras turun di Jawa Timur", "source": "B"},
                 {"title": "Harga beras turun di Jawa Timur", "source": "C"},
                 {"title": "KRL tambah jadwal malam", "source": "D"},

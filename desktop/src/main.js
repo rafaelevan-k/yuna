@@ -22,12 +22,12 @@ import "./style.css";
 import { createAvatar } from "./avatar.js";
 import { createBrain, isSleepy } from "./brain.js";
 import { createChat } from "./chat.js";
-import { API_BASE, getBriefing, getProfile, userName, warmUpSpeech } from "./api.js";
+import { API_BASE, getBriefing, getProfile, sessionId, userName, warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
 import { DEFAULT_PREFS, loadPrefs, modelSource } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
 import { eventLine, startCalendarNotices } from "./calendar.js";
-import { mailLine, startMailNotices } from "./mail.js";
+import { inboxLine, mailLine, startInboxNotices, startMailNotices } from "./mail.js";
 import { reminderLine, startReminders } from "./reminders.js";
 import { createSubtitle } from "./subtitle.js";
 import { createVoice } from "./voice.js";
@@ -304,6 +304,7 @@ async function nextReminder() {
 let stopReminders = null;
 let stopMailNotices = null;
 let stopCalendarNotices = null;
+let stopInboxNotices = null;
 function watchReminders() {
   stopReminders ??= startReminders(API_BASE, (reminder) => {
     reminderQueue.push(reminderLine(reminder, userName()));
@@ -315,6 +316,10 @@ function watchReminders() {
   });
   stopCalendarNotices ??= startCalendarNotices(API_BASE, (event) => {
     reminderQueue.push(eventLine(event, userName()));
+    nextReminder();
+  });
+  stopInboxNotices ??= startInboxNotices(API_BASE, sessionId, (emails) => {
+    reminderQueue.push(inboxLine(emails, userName()));
     nextReminder();
   });
 }

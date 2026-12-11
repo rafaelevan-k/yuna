@@ -38,3 +38,51 @@ export function startMailNotices(apiBase, onNotice, { interval = POLL_MS } = {})
     clearTimeout(timer);
   };
 }
+
+// ------------------------------------------------------------------ email penting yang baru masuk
+export const INBOX_POLL_MS = 150_000; // backend sendiri mengecek Gmail paling sering tiap 2 menit
+
+/** Kalimat Yuna untuk email penting yang baru masuk (satu atau beberapa sekaligus). */
+export function inboxLine(emails, name = "Kak") {
+  const who = (m) => (m.from_name || m.from || "seseorang").trim();
+  if (emails.length === 1) {
+    const [m] = emails;
+    return `${name}, ada email penting dari ${who(m)}: ${m.subject}. Mau aku ringkas? Bilang "ringkas emailnya".`;
+  }
+  const senders = [...new Set(emails.map(who))];
+  const list =
+    senders.length > 3
+      ? `${senders.slice(0, 3).join(", ")}, dan lainnya`
+      : senders.length > 1
+        ? `${senders.slice(0, -1).join(", ")} dan ${senders.at(-1)}`
+        : senders[0];
+  return `${name}, ada ${emails.length} email penting baru, dari ${list}. Bilang "ringkas nomor 1" kalau mau aku ringkas.`;
+}
+
+/**
+ * Mulai menanyakan email penting baru. onEmails(list) dipanggil sekali per kelompok email baru.
+ * sessionId: sesi chat Yuna Desktop, supaya "ringkas emailnya" merujuk email yang dikabarkan.
+ */
+export function startInboxNotices(apiBase, sessionId, onEmails, { interval = INBOX_POLL_MS } = {}) {
+  let timer = null;
+  let stopped = false;
+  async function tick() {
+    try {
+      const res = await fetch(`${apiBase}/api/mail/inbox/notices?session_id=${encodeURIComponent(sessionId())}`, {
+        method: "POST",
+      });
+      if (res.ok) {
+        const { emails = [] } = await res.json();
+        if (emails.length) onEmails(emails);
+      }
+    } catch {
+      // backend belum siap / offline
+    }
+    if (!stopped) timer = setTimeout(tick, interval);
+  }
+  tick();
+  return () => {
+    stopped = true;
+    clearTimeout(timer);
+  };
+}

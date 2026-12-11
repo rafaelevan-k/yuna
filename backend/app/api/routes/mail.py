@@ -4,7 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, Path, Query
 from pydantic import BaseModel, Field
 
-from app.services.mail import inbox, sender, store
+from app.services.mail import inbox, reading, sender, store
 from app.services.mail.store import MailError
 
 router = APIRouter(prefix="/mail", tags=["mail"])
@@ -16,6 +16,7 @@ class AccountPatch(BaseModel):
     app_password: str | None = Field(None, max_length=100)
     from_name: str | None = Field(None, max_length=60)
     inbox_briefing: bool | None = None
+    inbox_notify: bool | None = None
 
 
 class NewEmail(BaseModel):
@@ -45,7 +46,7 @@ def read_account():
 @router.patch("/account")
 def update_account(body: AccountPatch):
     try:
-        return store.set_account(body.address, body.app_password, body.from_name, body.inbox_briefing)
+        return store.set_account(body.address, body.app_password, body.from_name, body.inbox_briefing, body.inbox_notify)
     except MailError as e:
         raise _bad(e)
 
@@ -73,6 +74,21 @@ def read_inbox(days: int = Query(2, ge=1, le=30)):
         return {"emails": [m.public() for m in inbox.unread(days=days)]}
     except MailError as e:
         raise _bad(e)
+
+
+@router.post("/inbox/notices")
+def inbox_notices(session_id: str | None = Query(None, max_length=100, pattern=r"^[\w-]+$")):
+    """
+    Email penting yang baru masuk, masing-masing sekali (dikabarkan Yuna Desktop). Dengan session_id,
+    "ringkas emailnya" / "balas emailnya" di sesi chat itu merujuk email yang baru dikabarkan.
+    """
+    try:
+        found = inbox.new_important()
+    except MailError:
+        return {"emails": []}  # offline / App Password salah: dicoba lagi nanti
+    if found and session_id:
+        reading.remember_listing(session_id, [m.uid for m in found])
+    return {"emails": [m.public() for m in found]}
 
 
 @router.get("/emails")

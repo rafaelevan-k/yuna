@@ -42,6 +42,8 @@ _NUMBER = re.compile(r"(?:\b(?:nomor|nomer|no\.?|yang|#)\s*(\d{1,2})\b)|\b(perta
 _FROM = re.compile(r"\bdari\s+([\w.@+-]{2,60})", re.IGNORECASE)
 _NOT_SENDER = {"siapa", "mana", "kemarin", "tadi", "hari", "minggu", "inbox", "kotak", "gmail", "email", "yang", "sana"}
 _LATEST = re.compile(r"\b(?:terakhir|terbaru|barusan|paling\s+baru)\b", re.IGNORECASE)
+# "ringkas emailnya", "balas email itu": email teratas di daftar/kabar terakhir
+_THAT = re.compile(r"\b(?:e-?mail|imel)(?:nya|\s+(?:itu|tadi|tersebut|yang\s+tadi))\b", re.IGNORECASE)
 
 _listed: dict[str, tuple[list[str], float]] = {}  # sesi → (UID sesuai urutan daftar, waktu)
 _lock = threading.Lock()
@@ -64,10 +66,16 @@ def _days(message: str) -> int:
     return 2
 
 
+def remember_listing(session_id: str, uids: list[str]) -> None:
+    """Daftar yang dirujuk "nomor 2" / "emailnya" di sesi ini."""
+    with _lock:
+        _listed[session_id] = (list(uids), time.monotonic())
+
+
 def _number(message: str) -> int | None:
     m = _NUMBER.search(message)
     if not m:
-        return None
+        return 1 if _THAT.search(message) else None
     return int(m.group(1)) if m.group(1) else _ORDINALS[m.group(2).lower()]
 
 
@@ -85,6 +93,8 @@ def classify(message: str, session_id: str | None = None) -> str | None:
         return None
     mentions = bool(_INBOX.search(message))
     targeted = _number(message) is not None or bool(_sender(message)) or bool(_LATEST.search(message))
+    if _THAT.search(message) and not _has_listing(session_id):
+        targeted = bool(_sender(message)) or bool(_LATEST.search(message))  # "emailnya" tanpa daftar: tidak jelas
     if _REPLY.search(message) and (mentions or (_has_listing(session_id) and _number(message))):
         return "reply"
     if _COMPOSE.search(message):
@@ -116,8 +126,7 @@ def list_reply(message: str, session_id: str | None) -> str:
         return Reply(f"Nggak ada {what} {span}, {name}.")
     shown = found[:LIST_MAX]
     if session_id:
-        with _lock:
-            _listed[session_id] = ([m.uid for m in shown], time.monotonic())
+        remember_listing(session_id, [m.uid for m in shown])
     lines = [f"Ada {len(found)} {what} {span}, {name}:"]
     for i, m in enumerate(shown, 1):
         star = " ⭐" if m.important else ""

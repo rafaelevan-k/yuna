@@ -37,7 +37,7 @@ def later(**kw):
 # ------------------------------------------------------------------ akun & validasi
 def test_account_hides_password_and_strips_spaces(account):
     assert store.public_account() == {"address": "revs@gmail.com", "from_name": "Revs", "password_set": True,
-                                      "inbox_briefing": True}
+                                      "inbox_briefing": True, "inbox_notify": True}
     assert store.get_account()["app_password"] == "abcdefghijklmnop"
 
 

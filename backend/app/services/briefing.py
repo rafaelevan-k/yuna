@@ -58,7 +58,7 @@ Berita: {news}"""
 _geo_cache: dict[str, dict | None] = {}
 # Judul yang sebenarnya halaman kumpulan berita, bukan satu berita
 _INDEX_PAGE = re.compile(
-    r"^(?:berita|kabar|info)\b.*\b(?:terkini|terbaru|hari ini)\b|^(?:berita|news)\s*[-|:]|^indeks\b", re.IGNORECASE
+    r"^(?:berita|kabar|info)\b.*\b(?:terkini|terbaru|hari ini)\b|^(?:berita|news)\s*[-|:]|^(?:indeks|kumpulan)\b", re.IGNORECASE
 )
 MIN_TITLE_WORDS = 4  # "INDEKS BERITA", "Teknologi" dan sejenisnya bukan berita
 

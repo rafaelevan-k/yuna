@@ -98,6 +98,8 @@ fails to start, Yuna tells you in a subtitle.
   "balas email nomor 2, bilang aku setuju": replies are drafted in the original thread and sent only
   after you say "ya". The morning briefing mentions unread primary emails (switch in Settings,
   **Email**). Email contents are treated as data: they are summarised, never acted on.
+  New mail that Gmail marks Important is announced as it arrives (checked every few minutes, only
+  mail that came in after the switch was turned on); say "ringkas emailnya" right after for a summary.
 - **Morning briefing.** The first time you use the PC in the morning (05:00 to 12:00, also right
   after Windows starts) she reads out the weather, today's reminders and a few headlines, once a
   day. Set the city and news topic in Settings, **Pengingat**, or ask any time in chat: "briefing

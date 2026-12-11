@@ -10,6 +10,7 @@ import html
 import imaplib
 import re
 import socket
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from email.header import decode_header, make_header
@@ -223,3 +224,28 @@ def briefing_items(limit: int = 3) -> tuple[list[dict], int]:
     messages = unread(days=1)
     messages.sort(key=lambda m: not m.important)  # stabil: urutan waktu tetap di tiap kelompok
     return [{"from": m.who, "subject": m.subject, "important": m.important} for m in messages[:limit]], len(messages)
+
+
+# ------------------------------------------------------------------ kabar email penting baru
+CHECK_S = 120  # Gmail dicek paling sering sekali per 2 menit, berapa pun Yuna Desktop bertanya
+_last_check = 0.0
+
+
+def new_important(force: bool = False) -> list[Message]:
+    """
+    Email utama yang penting, belum dibaca, masuk sejak kabar dinyalakan, dan belum pernah
+    dikabarkan. Masing-masing hanya dikembalikan sekali.
+    """
+    global _last_check
+    account = store.get_account()
+    if not (account["address"] and account["app_password"] and account["inbox_notify"]):
+        return []
+    now = time.monotonic()
+    if not force and now - _last_check < CHECK_S:
+        return []
+    _last_check = now
+    since = store.inbox_since()
+    found = [m for m in search("is:unread is:important category:primary newer_than:1d", limit=10)
+             if m.important and (m.date is None or m.date >= since)]
+    fresh = set(store.take_unseen([m.message_id or f"uid:{m.uid}" for m in found]))
+    return [m for m in found if (m.message_id or f"uid:{m.uid}") in fresh]

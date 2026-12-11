@@ -54,8 +54,13 @@ def _read() -> dict:
         "account": {
             **{k: str(account.get(k) or "") for k in ("address", "app_password", "from_name")},
             "inbox_briefing": account.get("inbox_briefing") is not False,  # email penting di briefing pagi
+            "inbox_notify": account.get("inbox_notify") is not False,  # kabari email penting yang baru masuk
         },
         "emails": emails,
+        # Kabar email penting: dihitung sejak "inbox_since"; yang sudah dikabarkan dicatat di "inbox_seen"
+        "inbox_since": str(data.get("inbox_since") or ""),
+        "inbox_seen": {str(k): str(v) for k, v in (data.get("inbox_seen") or {}).items()}
+        if isinstance(data.get("inbox_seen"), dict) else {},
     }
 
 
@@ -137,14 +142,19 @@ def public_account() -> dict:
         "from_name": account["from_name"],
         "password_set": bool(account["app_password"]),
         "inbox_briefing": account["inbox_briefing"],
+        "inbox_notify": account["inbox_notify"],
     }
 
 
 def set_account(address: str | None = None, app_password: str | None = None, from_name: str | None = None,
-                inbox_briefing: bool | None = None) -> dict:
+                inbox_briefing: bool | None = None, inbox_notify: bool | None = None) -> dict:
     with _lock:
         data = _read()
         account = data["account"]
+        if inbox_notify is not None:
+            if inbox_notify and not account["inbox_notify"]:
+                data["inbox_since"] = ""  # baru dinyalakan: email lama tidak dikabarkan
+            account["inbox_notify"] = bool(inbox_notify)
         if inbox_briefing is not None:
             account["inbox_briefing"] = bool(inbox_briefing)
         if address is not None:
@@ -325,6 +335,40 @@ def recover_interrupted() -> None:
                 changed = True
         if changed:
             _write(data)
+
+
+# ------------------------------------------------------------------ kabar email penting
+SEEN_MAX = 300
+
+
+def inbox_since() -> datetime:
+    """Sejak kapan email penting dikabarkan. Pertama kali: sekarang (email lama tidak ikut)."""
+    with _lock:
+        data = _read()
+        if data["inbox_since"]:
+            try:
+                return datetime.fromisoformat(data["inbox_since"])
+            except ValueError:
+                pass
+        since = now().replace(microsecond=0)
+        data["inbox_since"] = since.isoformat(timespec="seconds")
+        _write(data)
+        return since
+
+
+def take_unseen(keys: list[str]) -> list[str]:
+    """Kunci email yang belum pernah dikabarkan; semuanya langsung ditandai sudah dikabarkan."""
+    with _lock:
+        data = _read()
+        seen = data["inbox_seen"]
+        fresh = [k for k in dict.fromkeys(keys) if k not in seen]
+        if fresh:
+            stamp = now().isoformat(timespec="seconds")
+            seen.update({k: stamp for k in fresh})
+            if len(seen) > SEEN_MAX:  # yang paling lama dibuang
+                data["inbox_seen"] = dict(sorted(seen.items(), key=lambda kv: kv[1])[-SEEN_MAX:])
+            _write(data)
+        return fresh
 
 
 def claim_notices() -> list[dict]:

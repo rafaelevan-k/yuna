@@ -61,6 +61,8 @@ class FakeImap:
                         ok &= m["unread"]
                     elif token == "category:primary":
                         ok &= m["primary"]
+                    elif token == "is:important":
+                        ok &= m["important"]
                     elif token.startswith("newer_than:"):
                         ok &= m["when"] > datetime.now().astimezone() - timedelta(days=int(token[11:-1]))
                     elif token.startswith("from:"):
@@ -255,3 +257,55 @@ def test_inbox_api(imap):
     assert (m["from_name"], m["subject"], m["important"], m["snippet"]) == ("Budi", "Rapat besok", True, "Datang ya")
     r = client.patch("/api/mail/account", json={"inbox_briefing": False}, headers=H)
     assert r.json()["inbox_briefing"] is False
+
+
+# ------------------------------------------------------------------ kabar email penting baru
+def test_new_important_only_after_enabling_and_once(imap):
+    imap.add("Lama <lama@x.test>", "Sudah ada sebelumnya", "x", hours_ago=2, important=True)
+    assert inbox.new_important(force=True) == []  # pertama kali: titik mulainya sekarang
+    imap.add("Budi <budi@kantor.test>", "Rapat dipercepat", "x", hours_ago=-0.01, important=True)
+    imap.add("GitHub <noreply@github.test>", "Biasa saja", "x", hours_ago=-0.01)
+    imap.add("Promo <p@toko.test>", "Diskon", "x", hours_ago=-0.01, important=True, primary=False)
+    assert [m.subject for m in inbox.new_important(force=True)] == ["Rapat dipercepat"]
+    assert inbox.new_important(force=True) == []
+
+
+def test_new_important_throttled_and_switchable(imap):
+    inbox.new_important(force=True)
+    imap.add("Budi <budi@kantor.test>", "Rapat", "x", hours_ago=-0.01, important=True)
+    assert inbox.new_important() == []  # baru saja dicek: Gmail tidak dibuka lagi
+    store.set_account(inbox_notify=False)
+    assert inbox.new_important(force=True) == []
+    before = store.inbox_since()
+    store.set_account(inbox_notify=True)  # dinyalakan lagi: email sebelum saat ini tidak dikabarkan
+    assert store.inbox_since() >= before
+
+
+def test_notice_route_links_chat(imap, model):
+    from app.services.system_actions import handle_command
+
+    client = TestClient(app)
+    assert client.post("/api/mail/inbox/notices?session_id=desk-1", headers=H).json() == {"emails": []}
+    imap.add('"Budi Santoso" <budi@kantor.test>', "Konfirmasi rapat", "Tolong konfirmasi", hours_ago=-0.01, important=True)
+    inbox._last_check = 0.0
+    [m] = client.post("/api/mail/inbox/notices?session_id=desk-1", headers=H).json()["emails"]
+    assert (m["from_name"], m["subject"]) == ("Budi Santoso", "Konfirmasi rapat")
+    assert reading.classify("ringkas emailnya", "desk-1") == "summary"
+    assert handle_command("ringkas emailnya", "desk-1").startswith('Email dari Budi Santoso, "Konfirmasi rapat"')
+    assert client.post("/api/mail/inbox/notices?session_id=../x", headers=H).status_code == 422
+
+
+def test_that_email_needs_context():
+    assert reading.classify("ringkas emailnya", "tanpa-daftar") is None
+
+
+def test_notice_route_survives_gmail_down(monkeypatch):
+    from app.services.mail.store import MailError
+
+    store.set_account("revs@gmail.com", "abcdefghijklmnop")
+
+    def down():
+        raise MailError("Gmail tidak bisa dihubungi. Cek koneksi internet.")
+
+    monkeypatch.setattr(inbox, "_connect", down)
+    assert TestClient(app).post("/api/mail/inbox/notices", headers=H).json() == {"emails": []}

@@ -587,6 +587,7 @@ async function loadMail() {
   if (document.activeElement !== $("mail-from-name")) $("mail-from-name").value = account.from_name;
   $("mail-password").placeholder = account.password_set ? "Tersimpan (isi untuk mengganti)" : "xxxx xxxx xxxx xxxx";
   $("inbox-briefing").checked = account.inbox_briefing;
+  $("inbox-notify").checked = account.inbox_notify;
   mailAccountReady = list.account_ready;
   emails = list.emails;
   renderEmails();
@@ -777,6 +778,22 @@ $("inbox-briefing").addEventListener("change", async (e) => {
       body: JSON.stringify({ inbox_briefing: e.target.checked }),
     });
     setStatus($("inbox-status"), e.target.checked ? "Email baru akan disebut di briefing pagi." : "Briefing pagi tidak menyebut email.");
+  } catch (err) {
+    e.target.checked = !e.target.checked;
+    setStatus($("inbox-status"), mailError(err), true);
+  }
+});
+$("inbox-notify").addEventListener("change", async (e) => {
+  try {
+    await api("/api/mail/account", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ inbox_notify: e.target.checked }),
+    });
+    setStatus(
+      $("inbox-status"),
+      e.target.checked ? "Yuna akan mengabari email penting yang masuk mulai sekarang." : "Yuna tidak akan mengabari email baru.",
+    );
   } catch (err) {
     e.target.checked = !e.target.checked;
     setStatus($("inbox-status"), mailError(err), true);
