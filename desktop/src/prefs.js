@@ -16,7 +16,7 @@ export const OUTFITS = Object.freeze({
  */
 export const CUSTOM_PREFIX = "custom:";
 export const isCustomOutfit = (outfit) => /^custom:[0-9a-f]{32}$/.test(String(outfit));
-export const DEFAULT_PREFS = Object.freeze({ roam: true, scale: 1, framing: "full", outfit: "qipao", kind: "3d", speed: 1, angle: 0 });
+export const DEFAULT_PREFS = Object.freeze({ roam: true, scale: 1, framing: "full", outfit: "qipao", kind: "3d", speed: 1, angle: 0, perch: true, sleep: true, dance: true });
 
 /** { url, kind, custom } untuk model yang dipilih. apiBase = alamat backend. */
 export function modelSource(prefs, apiBase) {
@@ -35,6 +35,10 @@ export function loadPrefs() {
     const saved = JSON.parse(localStorage.getItem(KEY) || "{}");
     return {
       roam: typeof saved.roam === "boolean" ? saved.roam : DEFAULT_PREFS.roam,
+      // Kegiatan saat idle: duduk di jendela/lantai, tertidur, bergoyang saat ada musik
+      perch: typeof saved.perch === "boolean" ? saved.perch : DEFAULT_PREFS.perch,
+      sleep: typeof saved.sleep === "boolean" ? saved.sleep : DEFAULT_PREFS.sleep,
+      dance: typeof saved.dance === "boolean" ? saved.dance : DEFAULT_PREFS.dance,
       scale: Number.isFinite(saved.scale) ? saved.scale : DEFAULT_PREFS.scale,
       framing: saved.framing === "half" ? "half" : "full", // "half" = setengah badan, tidak jalan-jalan
       outfit: Object.hasOwn(OUTFITS, saved.outfit) || isCustomOutfit(saved.outfit) ? saved.outfit : DEFAULT_PREFS.outfit,

@@ -8,6 +8,7 @@
 //! dan tahan Ctrl+Alt untuk bicara (talk_key.rs).
 mod aivis;
 mod backend;
+mod surroundings;
 mod talk_key;
 
 use tauri::menu::{Menu, MenuItem};
@@ -173,7 +174,8 @@ pub fn run() {
             set_autostart,
             set_yuna_visible,
             restart_backend,
-            open_web_app
+            open_web_app,
+            surroundings::surroundings
         ])
         .setup(move |app| {
             backend::start(app.handle());

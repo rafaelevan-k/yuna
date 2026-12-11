@@ -24,6 +24,8 @@ const FOV = 22;
 const FOOT_MARGIN = 0.03; // meter ruang di bawah kaki
 const HEAD_MARGIN = 0.06; // meter ruang di atas kepala (setengah badan)
 const WAIST_DROP = 0.06; // setengah badan dipotong sedikit di bawah pinggul (meter)
+const SEAT_DROP = 0.09; // pantat ada segini di bawah sendi pinggul (meter)
+const BEAT_HZ = 2; // ketukan goyangan saat musik diputar (120 BPM)
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 /** Sudut ke rentang (-π, π], supaya putaran selalu lewat jalan terpendek. */
@@ -104,6 +106,7 @@ export function createAvatar(container, modelPath) {
     walk: 0, drag: 0, land: 0, wave: 0, waveTimer: 0, phase: 0,
     yaw: 0, tilt: 0, headYaw: 0, headPitch: 0,
     expr: "neutral", exprWeight: 0, exprTarget: 0, exprTimer: 0,
+    sit: 0, ledge: 0, sleep: 0, groove: 0, jump: 0,
     blinkTimer: 2 + Math.random() * 3, blinkPhase: -1,
   };
   const mouth = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
@@ -152,6 +155,12 @@ export function createAvatar(container, modelPath) {
   }
   function rot(name, x, y, z) {
     bone(name)?.rotation.set(x, y, z);
+  }
+  /** Geser rotasi tulang ke (x, y, z) sebanyak k (0..1). */
+  function blend(name, x, y, z, k) {
+    const r = bone(name)?.rotation;
+    if (!r || k <= 0.001) return;
+    r.set(THREE.MathUtils.lerp(r.x, x, k), THREE.MathUtils.lerp(r.y, y, k), THREE.MathUtils.lerp(r.z, z, k));
   }
 
   /**
@@ -271,6 +280,62 @@ export function createAvatar(container, modelPath) {
         for (const seg of ["Proximal", "Intermediate", "Distal"]) bone(`${side}${finger}${seg}`)?.rotation.set(0, 0, sg * k);
     }
 
+    // ---------------------------------------------------------- kegiatan saat idle
+    const sitting = c.state === "sit";
+    a.sit = approach(a.sit, sitting ? 1 : 0, 5, dt);
+    if (sitting) a.ledge = c.perched ? 1 : 0; // duduk di tepi jendela (kaki menjuntai) atau di lantai
+    a.sleep = approach(a.sleep, c.sleeping ? 1 : 0, 1.5, dt);
+    a.groove = approach(a.groove, c.groove && (c.state === "idle" || sitting) ? 1 : 0, 3, dt);
+    a.jump = approach(a.jump, c.state === "jump" ? 1 : 0, 10, dt);
+    const { sit: k, ledge: L, sleep: sl, jump: j } = a;
+    const beat = t * Math.PI * 2 * BEAT_HZ;
+    const half = Math.sin(beat / 2);
+    const bounce = Math.abs(Math.sin(beat));
+
+    if (k > 0.001) {
+      const floor = k * (1 - L);
+      bone("hips").position.y = THREE.MathUtils.lerp(bone("hips").position.y, hipsRestY * 0.3, floor);
+      blend("hips", -0.08 * (1 - L), 0, 0, k);
+      blend("spine", 0.06 + 0.16 * (1 - L) + 0.2 * sl, 0, 0, k);
+      blend("chest", 0.04 + 0.1 * sl, 0, 0, k);
+      for (const [side, sign] of [["left", -1], ["right", 1]]) {
+        // Di tepi jendela kaki menjuntai dan mengayun pelan (lebih cepat kalau ada musik)
+        const kick = (0.16 * Math.sin(t * 1.7 + sign) + 0.22 * a.groove * Math.sin(beat + (sign * Math.PI) / 2)) * (1 - sl);
+        blend(`${side}UpperLeg`, L ? -1.5 : -1.95, 0, sign * 0.06, k);
+        blend(`${side}LowerLeg`, L ? 1.4 + kick : 2.45, 0, 0, k);
+        blend(`${side}Foot`, L ? 0.15 : -0.35, 0, 0, k);
+        // Tangan bertumpu di samping pinggul, atau memeluk lutut saat duduk di lantai
+        blend(`${side}UpperArm`, L ? 0.25 : -0.85, 0, sign * (L ? 1.2 : 1.05), k);
+        blend(`${side}LowerArm`, 0, sign * (L ? 0.35 : 1.25), 0, k);
+      }
+    }
+
+    // Bergoyang mengikuti musik (berdiri)
+    const g = a.groove * (1 - k);
+    if (g > 0.001) {
+      bone("hips").position.y -= 0.03 * bounce * g;
+      bone("hips").rotation.z += 0.08 * half * g;
+      bone("spine").rotation.z -= 0.06 * half * g;
+      bone("chest").rotation.y += 0.08 * half * g;
+      for (const [side, sign] of [["left", -1], ["right", 1]]) {
+        bone(`${side}UpperLeg`).rotation.x -= 0.08 * bounce * g;
+        bone(`${side}LowerLeg`).rotation.x += 0.16 * bounce * g;
+        bone(`${side}Foot`).rotation.x -= 0.08 * bounce * g;
+        bone(`${side}UpperArm`).rotation.x += sign * 0.3 * half * g;
+        bone(`${side}UpperArm`).rotation.z -= sign * 0.25 * g;
+        bone(`${side}LowerArm`).rotation.y += sign * 0.5 * g;
+      }
+    }
+
+    // Meloncat: lutut ditekuk, tangan terangkat
+    if (j > 0.001) {
+      for (const [side, sign] of [["left", -1], ["right", 1]]) {
+        bone(`${side}UpperLeg`).rotation.x -= 0.6 * j;
+        bone(`${side}LowerLeg`).rotation.x += 1.0 * j;
+        blend(`${side}UpperArm`, -0.3, 0, sign * 0.5, j);
+      }
+    }
+
     // Kepala mengikuti kursor (dibatasi), mengangguk kecil saat bicara
     let targetYaw = 0;
     let targetPitch = 0;
@@ -287,11 +352,13 @@ export function createAvatar(container, modelPath) {
       targetYaw = clamp((dx / (Math.abs(dx) + 350)) * 0.75 - a.yaw, -0.6, 0.6) * follow;
       targetPitch = clamp((dy / (Math.abs(dy) + 350)) * 0.4, -0.25, 0.3) * follow;
     }
-    a.headYaw = approach(a.headYaw, targetYaw * (1 - w * 0.6), 5, dt);
-    a.headPitch = approach(a.headPitch, targetPitch, 5, dt);
+    a.headYaw = approach(a.headYaw, targetYaw * (1 - w * 0.6) * (1 - sl), 5, dt);
+    a.headPitch = approach(a.headPitch, targetPitch * (1 - sl), 5, dt);
     const nod = c.speaking ? 0.035 * Math.sin(t * 5.2) : 0;
-    rot("neck", 0.02 + a.headPitch * 0.35, a.headYaw * 0.4, 0.02 * sway);
-    rot("head", a.headPitch * 0.65 + nod + 0.15 * d, a.headYaw * 0.6, 0.04 * (1 - w));
+    const bob = 0.07 * Math.sin(beat) * a.groove; // mengangguk mengikuti ketukan
+    const doze = sl * (0.04 * Math.sin(t * 0.9)); // kepala terangguk-angguk pelan saat tidur
+    rot("neck", 0.02 + a.headPitch * 0.35 + 0.28 * sl, a.headYaw * 0.4, 0.02 * sway + 0.05 * half * a.groove);
+    rot("head", a.headPitch * 0.65 + nod + 0.15 * d + bob + 0.38 * sl + doze, a.headYaw * 0.6, 0.04 * (1 - w) + 0.16 * sl);
   }
 
   // ------------------------------------------------------------------ wajah
@@ -317,7 +384,7 @@ export function createAvatar(container, modelPath) {
       blink = Math.sin(Math.min(1, a.blinkPhase) * Math.PI);
       if (a.blinkPhase >= 1) a.blinkPhase = -1;
     }
-    em.setValue("blink", blink);
+    em.setValue("blink", Math.max(blink, a.sleep)); // tidur: mata terpejam
 
     const target = c.visemes ?? {};
     for (const v of VISEMES) {
@@ -373,6 +440,14 @@ export function createAvatar(container, modelPath) {
     get loaded() {
       return vrm !== null;
     },
+    /**
+     * Ukuran badan dalam px kanvas: seat = dari tepi bawah kanvas ke pantat (Yuna duduk di
+     * tepi jendela setinggi ini), body = sampai ujung kepala.
+     */
+    get body() {
+      if (!vrm) return { seat: 0, body: 0 };
+      return { seat: (hipsWorldY + FOOT_MARGIN - SEAT_DROP) / metersPerPx, body: view.h * 0.92 };
+    },
     /** Model VRM yang dimuat (untuk debug lewat window.__yuna di mode dev). */
     get vrm() {
       return vrm;
@@ -397,7 +472,8 @@ export function createAvatar(container, modelPath) {
 
     /**
      * c = { state, facing, vx, look: {x,y} | null (koordinat kanvas), speaking, visemes,
-     *       moved: {dx, dy} (perpindahan kanvas di layar sejak frame lalu) }
+     *       moved: {dx, dy} (perpindahan kanvas di layar sejak frame lalu),
+     *       perched (duduk di tepi jendela), sleeping, groove (musik diputar) }
      */
     update(t, dt, c) {
       if (!vrm) return;

@@ -81,6 +81,13 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **She keeps herself busy.** Now and then she jumps onto the window you are using and sits on
+  its top edge, legs dangling; drag the window and she rides along, close or maximize it and she
+  hops down. You can also drop her onto a window. She sometimes sits on the floor, falls asleep
+  when the PC has not been touched for 5 minutes (and at night, 23:00 to 05:00, after 3 minutes
+  without playing with her), and dances while Spotify or Apple Music plays. Click her to wake her
+  up. Each of these can be turned off in Settings, **Gerakan**. Windows only for the window, idle
+  and music detection.
 - **Her face follows what she says.** The model starts each answer with a hidden tag such as
   `[happy]` or `[sad]` (and adds another when her mood changes); the backend strips it from the
   text and her expression switches as the subtitle reaches that sentence. Models that skip the

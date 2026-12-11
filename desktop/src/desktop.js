@@ -9,11 +9,33 @@ export async function createDesktop() {
   const cursor = { x: -1e4, y: -1e4 };
 
   if (!isTauri) {
+    let lastInput = performance.now();
+    for (const type of ["pointermove", "pointerdown", "keydown", "wheel"])
+      addEventListener(type, () => (lastInput = performance.now()), { passive: true });
     addEventListener("pointermove", (e) => {
       cursor.x = e.clientX;
       cursor.y = e.clientY;
     });
-    return { cursor, isTauri, setInteractive() {}, focus() {}, on() {}, backendStatus: async () => "ready", hideFromCapture() {} };
+    return {
+      cursor,
+      isTauri,
+      setInteractive() {},
+      focus() {},
+      on() {},
+      backendStatus: async () => "ready",
+      hideFromCapture() {},
+      // Dev di browser: jendela & musik bisa disimulasikan lewat window.__fakeSurroundings
+      async surroundings(perch) {
+        const fake = window.__fakeSurroundings ?? {};
+        const idle = (performance.now() - lastInput) / 1000;
+        return {
+          ledge: fake.ledge ?? null,
+          perch: perch == null ? undefined : fake.ledge?.id === perch ? fake.ledge : null,
+          idleSecs: fake.idleSecs ?? idle,
+          music: Boolean(fake.music),
+        };
+      },
+    };
   }
 
   const { getCurrentWindow, cursorPosition } = await import("@tauri-apps/api/window");
@@ -68,6 +90,22 @@ export async function createDesktop() {
     /** "starting" | "ready" | pesan error saat menyalakan backend. */
     backendStatus() {
       return invoke("backend_status");
+    },
+    /**
+     * Sekitar Yuna: jendela aktif (ledge), jendela yang sedang didudukinya (perch, id-nya
+     * dikirim), lama PC tidak disentuh, dan apakah Spotify/Apple Music sedang memutar lagu.
+     * Koordinat jendela diubah ke px CSS jendela Yuna.
+     */
+    async surroundings(perch) {
+      const s = await invoke("surroundings", { perch: perch ?? null });
+      const local = (r) =>
+        r && { id: r.id, left: (r.left - origin.x) / scale, right: (r.right - origin.x) / scale, top: (r.top - origin.y) / scale };
+      return {
+        ledge: local(s.ledge),
+        perch: perch == null ? undefined : local(s.perch),
+        idleSecs: s.idle_secs,
+        music: s.music,
+      };
     },
     /** true = Yuna tidak ikut terekam screenshot (selama menunggu jawaban). */
     hideFromCapture(hidden) {

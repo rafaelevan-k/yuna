@@ -48,6 +48,7 @@ function renderStage() {
   $("speed-value").textContent = `${Math.round(prefs.speed * 100)}%`;
   $("angle-value").textContent = angleText(prefs.angle);
   $("roam").disabled = half;
+  $("perch").disabled = half; // setengah badan tidak bisa duduk
   $("speed").disabled = !roams;
   $("roam-hint").textContent = half
     ? "Tidak berlaku untuk tampilan setengah badan."
@@ -72,6 +73,10 @@ function updatePrefs(patch) {
 }
 
 $("roam").checked = prefs.roam;
+for (const id of ["perch", "sleep", "dance"]) {
+  $(id).checked = prefs[id];
+  $(id).addEventListener("change", (e) => updatePrefs({ [id]: e.target.checked }));
+}
 for (const radio of document.querySelectorAll('input[name="outfit"]')) {
   radio.checked = radio.value === prefs.outfit;
   radio.addEventListener("change", () => updatePrefs({ outfit: radio.value, kind: "3d" }));

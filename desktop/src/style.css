@@ -284,10 +284,42 @@ body[data-error]::after {
   color: var(--danger);
 }
 
+/* Yuna tertidur: "z z Z" melayang naik di samping kepalanya */
+#zzz {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  pointer-events: none;
+  font-weight: 800;
+  color: #fffdf6;
+  -webkit-text-stroke: 4px #1d2b2a;
+  paint-order: stroke fill;
+}
+#zzz span {
+  position: absolute;
+  animation: zzz 3s ease-out infinite;
+  opacity: 0;
+}
+#zzz span:nth-child(1) { font-size: 16px; animation-delay: 0s; }
+#zzz span:nth-child(2) { font-size: 22px; animation-delay: 1s; }
+#zzz span:nth-child(3) { font-size: 30px; animation-delay: 2s; }
+@keyframes zzz {
+  0% { transform: translate(0, 0); opacity: 0; }
+  20% { opacity: 1; }
+  100% { transform: translate(28px, -70px); opacity: 0; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   #bubble,
   #subtitle .line.thinking::after,
   #bubble[data-listening="on"] .mic {
     animation: none;
   }
+  #zzz span {
+    animation: none;
+    opacity: 1;
+  }
+  #zzz span:nth-child(2) { transform: translate(12px, -20px); }
+  #zzz span:nth-child(3) { transform: translate(24px, -44px); }
 }

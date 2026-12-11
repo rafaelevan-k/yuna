@@ -10,13 +10,15 @@
  *  - tahan Ctrl+Alt → Yuna mendengarkan, dilepas → ucapanmu dikirim
  *  - "lihat layarku" → backend mengambil screenshot (Yuna sendiri tidak ikut terekam)
  *  - pengingat ("ingatkan aku meeting jam 3") → Yuna datang ke kursor, melambai, dan mengucapkannya
+ *  - saat idle: duduk di atas jendela aktif atau di lantai, tertidur saat malam / PC lama tidak
+ *    dipakai, bergoyang saat Spotify / Apple Music memutar lagu
  */
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
 import "@fontsource/onest/800.css";
 import "./style.css";
 import { createAvatar } from "./avatar.js";
-import { createBrain } from "./brain.js";
+import { createBrain, isSleepy } from "./brain.js";
 import { createChat } from "./chat.js";
 import { API_BASE, getProfile, userName, warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
@@ -54,7 +56,10 @@ const chat = createChat({
   avatar,
   subtitle,
   recorder,
-  onOpenChange: (open) => brain.setBusy(open),
+  onOpenChange: (open) => {
+    brain.setBusy(open);
+    if (open) touched();
+  },
   onSending: (sending) => desktop.hideFromCapture(sending),
 });
 
@@ -67,6 +72,7 @@ function applyPrefs(next = prefs) {
   brain.setRoam(prefs.roam && !half);
   brain.setGrounded(half);
   brain.setSpeed(prefs.speed);
+  brain.setActivities({ perch: prefs.perch, sit: prefs.perch, sleep: prefs.sleep, dance: prefs.dance });
   avatar.setAngle(prefs.angle);
   avatar.setView({ framing: prefs.framing, scale: prefs.scale, maxHeight: innerHeight });
   container.style.width = `${avatar.width}px`;
@@ -93,9 +99,11 @@ addEventListener("storage", (e) => e.key === "yuna_desktop_prefs" && applyPrefs(
 
 addEventListener("resize", () => {
   brain.setWidth(innerWidth);
+  brain.setHeight(innerHeight);
   applyPrefs(); // ukuran maksimum ikut tinggi layar
 });
 brain.setWidth(innerWidth);
+brain.setHeight(innerHeight);
 if (import.meta.env.DEV) window.__yuna = { brain, avatar, chat, voice, subtitle }; // untuk debug di devtools
 
 /** Posisi kanvas di layar: kaki Yuna di (brain.x, lantai - brain.y). */
@@ -119,6 +127,7 @@ container.addEventListener("pointermove", (e) => {
   if (!pointer.down) return;
   if (!pointer.dragging && Math.hypot(e.clientX - pointer.startX, e.clientY - pointer.startY) > 6) {
     pointer.dragging = true;
+    touched();
     brain.grabAt(pointer.startX, pointer.startY, innerHeight);
     avatar.setExpression("surprised", 60, 0.8);
     voice.stop();
@@ -146,6 +155,7 @@ container.addEventListener("pointerup", endPointer);
 container.addEventListener("pointercancel", endPointer);
 
 function onClick() {
+  touched();
   const now = performance.now();
   pokes.push(now);
   while (pokes.length && now - pokes[0] > 2000) pokes.shift();
@@ -170,6 +180,7 @@ function summon() {
   // Tombol yang ditahan bisa mengirim "pressed" berulang
   if (performance.now() - summonedAt < 500 || pointer.down) return;
   summonedAt = performance.now();
+  touched();
   if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
   else avatar.setExpression("happy", 2);
   voice.stop();
@@ -252,6 +263,48 @@ function watchReminders() {
   });
 }
 
+// ------------------------------------------------------------------ kegiatan saat idle
+/**
+ * Tiap SENSE_MS: jendela aktif (tempat duduk), jendela yang sedang diduduki, lama PC tidak
+ * disentuh, dan musik. Malam hari Yuna tertidur kalau beberapa menit tidak diajak main;
+ * diklik, dipanggil, atau chat dibuka → bangun.
+ */
+const SENSE_MS = 1000;
+let lastTouch = performance.now();
+let sleptAt = 0;
+const zzz = document.getElementById("zzz");
+
+function touched() {
+  lastTouch = performance.now();
+  brain.wake();
+}
+
+async function sense() {
+  try {
+    const s = await desktop.surroundings(brain.perch?.id);
+    const { seat, body } = avatar.body;
+    brain.setBody(seat, body);
+    const sleepy = isSleepy({
+      hour: new Date().getHours(),
+      idleSecs: s.idleSecs,
+      quietSecs: (performance.now() - lastTouch) / 1000,
+      music: s.music && prefs.dance,
+    });
+    const wasSleeping = brain.sleeping;
+    brain.sense({ ledge: s.ledge, perchRect: s.perch, sleepy, music: s.music });
+    if (brain.sleeping && !wasSleeping) sleptAt = performance.now();
+    // Bangun setelah tidur cukup lama: menguap dulu
+    if (wasSleeping && !brain.sleeping && performance.now() - sleptAt > 5 * 60_000 && !chat.busy && !chat.visible) {
+      avatar.setExpression("surprised", 1.2, 0.6);
+      chat.peek(`Hoaam… eh, ${userName()}! Aku ketiduran 😴`, 4000);
+    }
+  } catch (err) {
+    console.warn("surroundings:", err);
+  } finally {
+    setTimeout(sense, SENSE_MS);
+  }
+}
+
 // ------------------------------------------------------------------ backend
 /** Sapaan pertama menunggu backend siap; kalau gagal dinyalakan, Yuna bilang kenapa. */
 let greeted = false;
@@ -318,7 +371,13 @@ function frame(now) {
     speaking: voice.speaking,
     visemes: voice.visemes(),
     moved: { dx: left - prevLeft, dy: top - prevTop },
+    perched: Boolean(brain.perch),
+    sleeping: brain.sleeping,
+    groove: brain.music && prefs.dance,
   });
+  zzz.hidden = !brain.sleeping;
+  // "Zzz" di samping kepala: saat duduk di lantai kepalanya jauh lebih rendah
+  if (brain.sleeping) zzz.style.transform = `translate(${brain.x + avatar.width * 0.12}px, ${top + avatar.height * (brain.perch ? 0.1 : 0.4)}px)`;
   prevLeft = left;
   prevTop = top;
 
@@ -344,6 +403,7 @@ function frame(now) {
 avatarReady
   .then(() => {
     requestAnimationFrame(frame);
+    sense();
     desktop.on("backend", onBackend);
     setTimeout(async () => {
       const status = await desktop.backendStatus().catch(() => "ready");
