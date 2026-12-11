@@ -15,6 +15,7 @@ from datetime import datetime
 from app.services import profile
 from app.services.llm import ProviderError, complete
 from app.services.mail import store
+from app.services.replies import Reply
 from app.services.reminders import add_reminder, describe_time
 from app.services.settings_store import get_model_config
 
@@ -153,7 +154,11 @@ def handle_email_request(message: str, session_id: str | None) -> str | None:
         return " ".join([*lines, f"Tapi drafnya belum bisa aku buat: {e}"])
 
     send_at = datetime.fromisoformat(email["send_at"])
-    lines.append(f"Ini draf emailnya, akan aku kirim {describe_time(send_at, now)}:")
+    when = describe_time(send_at, now)
+    spoken = [f"Draf emailnya sudah siap, {name}: \"{email['subject']}\" ke {_recipients(email['to'])}, aku kirim {when}."]
+    if event:
+        spoken.append(f"Pengingat {event['title']} juga sudah aku catat.")
+    lines.append(f"Ini draf emailnya, akan aku kirim {when}:")
     lines.append("")
     lines.append(f"Ke: {', '.join(email['to'])}")
     lines.append(f"Subjek: {email['subject']}")
@@ -163,12 +168,18 @@ def handle_email_request(message: str, session_id: str | None) -> str | None:
     if store.account_ready():
         _remember_pending(session_id, email["id"])
         lines.append("Jadwalkan pengirimannya? Balas \"ya\" untuk menjadwalkan, atau \"batal\". Drafnya juga bisa diubah di Pengaturan → Email.")
+        spoken.append("Isi lengkapnya ada di Pengaturan, Email. Jadwalkan? Jawab ya atau batal.")
     else:
         lines.append(
             "Akun email pengirim belum diatur, jadi drafnya aku simpan dulu. Isi akun Gmail kamu di "
             "Pengaturan → Email, lalu setujui drafnya di sana."
         )
-    return "\n".join(lines)
+        spoken.append("Akun emailnya belum diatur, jadi drafnya aku simpan dulu di Pengaturan, Email.")
+    return Reply("\n".join(lines), " ".join(spoken))
+
+
+def _recipients(to: list[str]) -> str:
+    return to[0] if len(to) == 1 else f"{to[0]} dan {len(to) - 1} lainnya"
 
 
 def answer_pending(session_id: str | None, message: str) -> str | None:

@@ -164,10 +164,18 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     await onSending?.(true);
 
     let reply = "";
+    let spoken = null;
     const tags = [];
     try {
-      await streamChat(text, (chunk) => (reply += chunk), controller.signal, (tag) => tags.push(tag));
+      await streamChat(
+        text,
+        (chunk) => (reply += chunk),
+        controller.signal,
+        (tag) => tags.push(tag),
+        (summary) => (spoken = summary),
+      );
       controller = null;
+      if (spoken) reply = spoken; // ucapkan ringkasannya saja, bukan seluruh teks
       // Ekspresi berganti tepat saat subtitle sampai di kalimat yang ditandai model
       const cues = emotionCues(reply, tags).map(({ emotion, at }) => ({
         at,

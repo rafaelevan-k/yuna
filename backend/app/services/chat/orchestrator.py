@@ -121,6 +121,9 @@ def _direct_reply(session_id: str, mode: str, message: str, reply: str) -> Itera
     memory.add_message(session_id, "assistant", reply)
     memory.touch_session(session_id, mode, message)
     yield sse(reply)
+    if spoken := getattr(reply, "spoken", None):
+        # Yuna Desktop mengucapkan ini, bukan seluruh teksnya (mis. ringkasan draf email)
+        yield sse(json.dumps(spoken), event="spoken")
     yield END_EVENT
 
 

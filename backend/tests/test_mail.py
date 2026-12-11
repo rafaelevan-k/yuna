@@ -258,3 +258,31 @@ def test_api_rejects_bad_input(client):
     assert client.post("/api/mail/emails/../approve", headers=H).status_code == 404
     assert client.post("/api/mail/account/test", headers=H).status_code == 400
     assert client.patch("/api/mail/account", json={"address": "bukan email"}, headers=H).status_code == 400
+
+
+# ------------------------------------------------------------------ versi lisan
+def test_draft_reply_has_short_spoken_summary(account, model):
+    reply = drafting.handle_email_request(REQUEST, "s1")
+    assert "Halo tim" in reply                       # teks lengkap: draf utuh
+    assert "Halo tim" not in reply.spoken            # yang diucapkan: ringkasan saja
+    assert "tim@kantor.com" in reply.spoken and "Pengingat Gathering kantor" in reply.spoken
+    assert "ya atau batal" in reply.spoken
+
+
+def test_spoken_summary_without_account(model):
+    assert "belum diatur" in drafting.handle_email_request(REQUEST, "s1").spoken
+
+
+def test_stream_sends_spoken_event_and_keeps_full_history(client, account, model):
+    from app.services import memory
+
+    res = client.post("/api/chat/stream", json={"message": REQUEST, "mode": "chat", "session_id": "mail1"}, headers=H)
+    [event] = [b for b in res.text.split("\n\n") if b.startswith("event: spoken")]
+    spoken = json.loads(event.split("data: ", 1)[1])
+    assert spoken.startswith("Draf emailnya sudah siap") and "Halo tim" not in spoken
+    assert "Halo tim" in memory.get_history("mail1")[-1]["content"]
+
+
+def test_plain_direct_reply_has_no_spoken_event(client):
+    res = client.post("/api/chat/stream", json={"message": "ingatkan aku minum obat 10 menit lagi", "mode": "chat", "session_id": "r1"}, headers=H)
+    assert "event: spoken" not in res.text
