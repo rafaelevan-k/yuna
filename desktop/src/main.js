@@ -9,6 +9,7 @@
  *  - Ctrl+Shift+Space dari mana pun → bergegas ke kursor, chat langsung terbuka
  *  - tahan Ctrl+Alt → Yuna mendengarkan, dilepas → ucapanmu dikirim
  *  - "lihat layarku" → backend mengambil screenshot (Yuna sendiri tidak ikut terekam)
+ *  - pengingat ("ingatkan aku meeting jam 3") → Yuna datang ke kursor, melambai, dan mengucapkannya
  */
 import "@fontsource/onest/400.css";
 import "@fontsource/onest/500.css";
@@ -21,6 +22,7 @@ import { API_BASE, warmUpSpeech } from "./api.js";
 import { createDesktop } from "./desktop.js";
 import { DEFAULT_PREFS, loadPrefs, modelSource } from "./prefs.js";
 import { createRecorder } from "./recorder.js";
+import { reminderLine, startReminders } from "./reminders.js";
 import { createSubtitle } from "./subtitle.js";
 import { createVoice } from "./voice.js";
 
@@ -218,12 +220,45 @@ desktop.on("talk-cancel", () => {
   } else if (chat.listening === "on") chat.cancelListening();
 });
 
+// ------------------------------------------------------------------ pengingat
+/** Pengingat diucapkan satu per satu, tidak menyela Yuna yang sedang menjawab, mendengar, atau dipegang. */
+const reminderQueue = [];
+let announcing = false;
+
+async function nextReminder() {
+  if (announcing || !reminderQueue.length) return;
+  if (chat.busy || pointer.down) {
+    setTimeout(nextReminder, 1000);
+    return;
+  }
+  announcing = true;
+  const reminder = reminderQueue.shift();
+  if (brain.comeTo(desktop.cursor.x)) avatar.setExpression("surprised", 0.8, 0.7);
+  avatar.wave(2.5);
+  avatar.setExpression("happy", 4);
+  try {
+    await chat.announce(reminderLine(reminder));
+  } finally {
+    announcing = false;
+    if (reminderQueue.length) setTimeout(nextReminder, 1500);
+  }
+}
+
+let stopReminders = null;
+function watchReminders() {
+  stopReminders ??= startReminders(API_BASE, (reminder) => {
+    reminderQueue.push(reminder);
+    nextReminder();
+  });
+}
+
 // ------------------------------------------------------------------ backend
 /** Sapaan pertama menunggu backend siap; kalau gagal dinyalakan, Yuna bilang kenapa. */
 let greeted = false;
 function onBackend(status) {
   if (status === "starting") return;
   if (status === "ready") {
+    watchReminders();
     if (!modelBackendReady) {
       modelBackendReady = true;
       applyModel(); // model kustom baru bisa diambil sekarang

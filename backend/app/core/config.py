@@ -73,6 +73,10 @@ class Settings(BaseSettings):
         return self.data_dir / "session_memory.db"
 
     @property
+    def reminders_path(self) -> Path:
+        return self.data_dir / "reminders.json"
+
+    @property
     def settings_path(self) -> Path:
         return self.data_dir / "settings.json"
 

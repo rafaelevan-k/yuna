@@ -81,6 +81,13 @@ fails to start, Yuna tells you in a subtitle.
   **Mulai bersama Windows** (start with Windows) on or off, restart the backend, or open the web
   app.
 - Voice and Japanese speech follow the web app's settings (Settings, **Suara**).
+- **Reminders.** Say or type "ingatkan aku meeting jam 3", "ingetin 10 menit lagi minum obat",
+  "ingatkan aku besok jam 9 pagi bayar listrik" or "ingatkan aku tiap 50 menit buat istirahat".
+  When it is time she hurries to your cursor, waves and says it (with her voice when it's on).
+  "pengingat aku apa saja?" lists them and "hapus pengingat istirahat" or "hapus semua pengingat"
+  removes them; Settings, **Pengingat**, lists, adds and deletes them too. Reminders are kept by
+  the backend in `backend/data/reminders.json`; if she wasn't running when one was due, she says
+  it late (once) the next time she starts.
 - **Your own models.** In Settings, **Penampilan** → **Model kustom**, click **Upload model**, choose
   **2.5D** or **3D**, give the model a name and browse for the file. It is stored by the backend in
   `backend/data/avatars/`, so you upload it once and pick it again from the list any time.
@@ -104,6 +111,7 @@ fails to start, Yuna tells you in a subtitle.
 | `src/prefs.js` | Wandering and size preferences, shared by both windows |
 | `src/chat.js` | The chat bubble for typing, voice toggle, new conversation, and talking with the microphone |
 | `src/subtitle.js` | Yuna's answers as subtitles, typed along with her voice |
+| `src/reminders.js` | Asks the backend for reminders that are due and turns them into what she says |
 | `src/vrm.js` | Checks that a file is a real VRM before it is uploaded |
 
 Clicks are only caught when the cursor is over Yuna's visible pixels (not the empty box around

@@ -2,6 +2,7 @@
  * Jendela Pengaturan Yuna Desktop.
  *  - Penampilan: outfit, seluruh / setengah badan, ukuran, sudut pandang, model kustom (upload VRM)
  *  - Gerakan: jalan-jalan / diam, kecepatan jalan
+ *  - Pengingat: daftar pengingat aktif, hapus, dan tambah
  *  - Otak AI: penyedia, model, API key, dan persona per mode (sama dengan web app, lewat backend)
  *  - Sistem: tampil / sembunyi, mulai bersama Windows, shortcut, mulai ulang backend, buka web app
  */
@@ -296,6 +297,127 @@ avatarForm.addEventListener("submit", async (e) => {
   }
 });
 
+// ------------------------------------------------------------------ pengingat
+/** Pengingat aktif dari backend: dibuat lewat chat/suara atau form di sini. */
+let reminders = [];
+
+const pad2 = (n) => String(n).padStart(2, "0");
+const clockText = (d) => `${pad2(d.getHours())}.${pad2(d.getMinutes())}`;
+
+function whenText(iso) {
+  const due = new Date(iso);
+  const today = new Date();
+  const days = Math.round(
+    (new Date(due.getFullYear(), due.getMonth(), due.getDate()) - new Date(today.getFullYear(), today.getMonth(), today.getDate())) /
+      86_400_000,
+  );
+  if (days === 0) return `Hari ini ${clockText(due)}`;
+  if (days === 1) return `Besok ${clockText(due)}`;
+  const date = due.toLocaleDateString("id-ID", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: due.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  });
+  return `${date} ${clockText(due)}`;
+}
+
+function repeatText(minutes) {
+  if (!minutes) return "";
+  if (minutes % 10080 === 0) return minutes === 10080 ? "tiap minggu" : `tiap ${minutes / 10080} minggu`;
+  if (minutes % 1440 === 0) return minutes === 1440 ? "tiap hari" : `tiap ${minutes / 1440} hari`;
+  if (minutes % 60 === 0) return minutes === 60 ? "tiap jam" : `tiap ${minutes / 60} jam`;
+  return `tiap ${minutes} menit`;
+}
+
+async function loadReminders() {
+  try {
+    reminders = (await api("/api/reminders")).reminders;
+  } catch {
+    $("reminders-offline").hidden = false;
+    $("reminders-panel").hidden = true;
+    return;
+  }
+  $("reminders-offline").hidden = true;
+  $("reminders-panel").hidden = false;
+  renderReminders();
+}
+
+function renderReminders() {
+  const el = (tag, props) => Object.assign(document.createElement(tag), props);
+  $("reminder-list").replaceChildren(
+    ...reminders.map((r) => {
+      const li = el("li");
+      const what = el("div", { className: "what" });
+      const repeat = repeatText(r.repeat_minutes);
+      what.append(
+        el("strong", { textContent: r.text || "(tanpa catatan)" }),
+        el("span", { textContent: repeat ? `${repeat}, berikutnya ${whenText(r.due_at).toLowerCase()}` : whenText(r.due_at) }),
+      );
+      const remove = el("button", { type: "button", className: "link", textContent: "Hapus" });
+      remove.setAttribute("aria-label", `Hapus pengingat ${r.text}`);
+      remove.addEventListener("click", async () => {
+        remove.disabled = true;
+        try {
+          await api(`/api/reminders/${r.id}`, { method: "DELETE" });
+          reminders = reminders.filter((x) => x.id !== r.id);
+          renderReminders();
+          setStatus($("reminder-list-status"), `Pengingat "${r.text || "tanpa catatan"}" dihapus.`);
+        } catch (err) {
+          remove.disabled = false;
+          setStatus($("reminder-list-status"), err.message === "offline" ? "Backend tidak bisa dihubungi." : err.message, true);
+        }
+      });
+      li.append(what, remove);
+      return li;
+    }),
+  );
+  $("reminder-empty").hidden = reminders.length > 0;
+}
+
+/** Isi awal kolom waktu: 1 jam dari sekarang, dibulatkan ke 5 menit. */
+function defaultDue() {
+  const d = new Date(Date.now() + 60 * 60_000);
+  d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5, 0, 0);
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+$("reminder-due").value = defaultDue();
+
+$("reminder-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("reminder-text").value.replace(/\s+/g, " ").trim();
+  const due = new Date($("reminder-due").value);
+  const repeat = Number($("reminder-repeat").value) || null;
+  if (!text) {
+    $("reminder-text").focus();
+    return setStatus($("reminder-status"), "Isi dulu soal apa Yuna harus mengingatkan.", true);
+  }
+  if (Number.isNaN(due.getTime())) return setStatus($("reminder-status"), "Pilih waktunya dulu.", true);
+  if (due <= new Date()) return setStatus($("reminder-status"), "Waktunya sudah lewat. Pilih waktu nanti.", true);
+  $("reminder-save").disabled = true;
+  try {
+    const created = await api("/api/reminders", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, due_at: due.toISOString(), repeat_minutes: repeat }),
+    });
+    reminders = [...reminders, created].sort((a, b) => new Date(a.due_at) - new Date(b.due_at));
+    renderReminders();
+    $("reminder-text").value = "";
+    $("reminder-repeat").value = "";
+    $("reminder-due").value = defaultDue();
+    setStatus($("reminder-status"), `Siap! Yuna akan mengingatkan "${text}" ${whenText(created.due_at).toLowerCase()}.`);
+  } catch (err) {
+    setStatus($("reminder-status"), err.message === "offline" ? "Backend tidak bisa dihubungi." : err.message, true);
+  } finally {
+    $("reminder-save").disabled = false;
+  }
+});
+$("reminders-retry").addEventListener("click", loadReminders);
+// Pengingat bisa ditambah lewat chat atau sudah diucapkan selagi jendela ini terbuka
+addEventListener("focus", loadReminders);
+setInterval(() => document.visibilityState === "visible" && loadReminders(), 30_000);
+
 // ------------------------------------------------------------------ menu bagian
 // Tandai bagian yang sedang terlihat di menu atas
 const tabs = [...document.querySelectorAll(".tabs a")];
@@ -360,6 +482,7 @@ tauri?.listen("backend", ({ payload }) => {
     finishRestart("done", `Selesai! Backend sudah menyala lagi dan siap dipakai (${restartSecs()} detik, pukul ${time}).`);
     loadSettings();
     loadAvatars();
+    loadReminders();
   } else finishRestart("error", `Backend gagal dinyalakan lagi: ${payload}`);
 });
 
@@ -571,3 +694,4 @@ $("persona-form").addEventListener("submit", async (e) => {
 
 loadSettings();
 loadAvatars();
+loadReminders();

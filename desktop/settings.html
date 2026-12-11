@@ -38,6 +38,7 @@
       <nav class="tabs" aria-label="Bagian pengaturan">
         <a href="#look">Penampilan</a>
         <a href="#move">Gerakan</a>
+        <a href="#remind">Pengingat</a>
         <a href="#ai">Otak AI</a>
         <a href="#system">Sistem</a>
       </nav>
@@ -164,6 +165,56 @@
               <span aria-hidden="true">Cepat</span>
             </div>
             <button type="button" id="speed-reset" class="link">Kembalikan ke 100%</button>
+          </div>
+        </div>
+      </section>
+
+      <section id="remind" aria-labelledby="h-remind">
+        <h2 id="h-remind">Pengingat</h2>
+        <p class="lead">
+          Saat waktunya tiba, Yuna datang ke kursormu, melambai, dan mengucapkannya. Bisa juga lewat chat atau suara:
+          "ingatkan aku meeting jam 3", "ingetin 10 menit lagi minum obat", "ingatkan aku tiap 50 menit buat istirahat".
+        </p>
+        <div class="card padded">
+          <div class="notice" id="reminders-offline" hidden>
+            <p>Backend Yuna belum bisa dihubungi, jadi pengingat belum bisa dimuat.</p>
+            <button type="button" id="reminders-retry" class="secondary">Coba lagi</button>
+          </div>
+          <div id="reminders-panel" hidden>
+            <ul class="reminder-list" id="reminder-list" aria-label="Pengingat aktif"></ul>
+            <p class="hint reminder-empty" id="reminder-empty">Belum ada pengingat.</p>
+            <p class="status" id="reminder-list-status" role="status"></p>
+
+            <form id="reminder-form" class="reminder-form" novalidate>
+              <h3>Tambah pengingat</h3>
+              <div class="field">
+                <label for="reminder-text">Ingatkan soal</label>
+                <input id="reminder-text" maxlength="200" autocomplete="off" placeholder="mis. minum obat" />
+              </div>
+              <div class="reminder-when">
+                <div class="field">
+                  <label for="reminder-due">Waktu</label>
+                  <input id="reminder-due" type="datetime-local" />
+                </div>
+                <div class="field">
+                  <label for="reminder-repeat">Ulangi</label>
+                  <select id="reminder-repeat">
+                    <option value="">Sekali saja</option>
+                    <option value="15">Tiap 15 menit</option>
+                    <option value="30">Tiap 30 menit</option>
+                    <option value="50">Tiap 50 menit</option>
+                    <option value="60">Tiap jam</option>
+                    <option value="120">Tiap 2 jam</option>
+                    <option value="1440">Tiap hari</option>
+                    <option value="10080">Tiap minggu</option>
+                  </select>
+                </div>
+              </div>
+              <div class="actions">
+                <button type="submit" id="reminder-save" class="primary">Tambah</button>
+                <p class="status" id="reminder-status" role="status"></p>
+              </div>
+            </form>
           </div>
         </div>
       </section>

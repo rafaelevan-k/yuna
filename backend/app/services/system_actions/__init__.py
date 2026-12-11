@@ -2,6 +2,7 @@
 import os
 import re
 
+from app.services.reminders import handle_reminder_command
 from app.services.system_actions import choice
 from app.services.system_actions.apps import find_app, open_app
 from app.services.system_actions.folders import known_folder
@@ -103,11 +104,13 @@ def handle_play_command(message: str, session_id: str | None = None) -> str | No
 
 def handle_command(message: str, session_id: str | None = None) -> str | None:
     """
-    Perintah yang dijalankan sistem tanpa model: jawaban untuk "yang mana?", buka sesuatu,
-    atau putar lagu/video. None = bukan perintah, lanjut ke model.
+    Perintah yang dijalankan sistem tanpa model: jawaban untuk "yang mana?", pengingat,
+    buka sesuatu, atau putar lagu/video. None = bukan perintah, lanjut ke model.
     """
     reply = choice.answer_pending(session_id, message)
     if reply is not None:
+        return reply
+    if (reply := handle_reminder_command(message)) is not None:
         return reply
     return handle_open_command(message, session_id) or handle_play_command(message, session_id)
 

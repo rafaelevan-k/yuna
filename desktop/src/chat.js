@@ -80,6 +80,16 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     subtitle.say(text, hold ? { hold } : {});
   }
 
+  /**
+   * Yuna mengucapkan sesuatu atas inisiatifnya sendiri (mis. pengingat): subtitle + suara
+   * kalau suara aktif. hold = lama subtitle tetap tampil setelah selesai (ms).
+   */
+  function announce(text, hold = 12000) {
+    voice.stop();
+    subtitle.say(text, { speech: voiceOn, hold });
+    return speak(text).then((done) => (done === "stopped" ? subtitle.hide() : subtitle.speechEnded(done)));
+  }
+
   function sayError(message) {
     subtitle.say(message);
     avatar.setExpression("sad", 4);
@@ -235,6 +245,11 @@ export function createChat({ voice, avatar, subtitle, recorder, onOpenChange, on
     show,
     hide,
     peek,
+    announce,
+    /** Sedang menunggu jawaban atau mendengarkan: jangan disela pengingat. */
+    get busy() {
+      return Boolean(controller) || Boolean(listening);
+    },
     listen,
     finishListening,
     cancelListening,
