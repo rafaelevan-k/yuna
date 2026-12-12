@@ -22,10 +22,11 @@ Semuanya gratis. Bot-nya milikmu sendiri, dan tokennya hanya disimpan di PC ini
 2. Kirim `/newbot`.
 3. BotFather menanyakan **nama** bot. Isi bebas, misalnya `Yuna`.
 4. Lalu **username**. Harus unik dan diakhiri `bot`, misalnya `YunaRevsBot` atau `yuna_revs_bot`.
-5. BotFather membalas dengan **token**, bentuknya seperti:
+5. BotFather membalas dengan **token**: deretan angka, titik dua, lalu sekitar 35 huruf dan angka
+   acak, misalnya:
 
    ```
-   123456789:AAHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw
+   <angka>:<kode-acak>      mis. 123456789:AAH... (jauh lebih panjang)
    ```
 
    **Jaga token ini seperti password.** Siapa pun yang memegangnya bisa mengendalikan bot-mu.
