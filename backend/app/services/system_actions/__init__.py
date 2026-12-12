@@ -44,7 +44,7 @@ def _command_target(text: str) -> str | None:
 def extract_open_target(text: str) -> str | None:
     """
     Hanya kalau kalimat DIAWALI kata perintah ("buka notepad", "tolong bukain chrome dong",
-    "open D:\Folder"), supaya "aku lagi open-minded" atau "cara run laravel?" tidak terpicu.
+    "open D:\\Folder"), supaya "aku lagi open-minded" atau "cara run laravel?" tidak terpicu.
     Kata sapaan/penutup ("yuna", "dong", "ya") dan "aplikasi"/"folder" dibuang.
     """
     target = _command_target(text)

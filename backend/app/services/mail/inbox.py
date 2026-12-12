@@ -228,7 +228,12 @@ def briefing_items(limit: int = 3) -> tuple[list[dict], int]:
 
 # ------------------------------------------------------------------ kabar email penting baru
 CHECK_S = 120  # Gmail dicek paling sering sekali per 2 menit, berapa pun Yuna Desktop bertanya
-_last_check = 0.0
+_last_check: float | None = None  # None = belum pernah dicek (monotonic() bisa kecil di mesin yang baru menyala)
+
+
+def reset_check() -> None:
+    global _last_check
+    _last_check = None
 
 
 def new_important(force: bool = False) -> list[Message]:
@@ -241,7 +246,7 @@ def new_important(force: bool = False) -> list[Message]:
     if not (account["address"] and account["app_password"] and account["inbox_notify"]):
         return []
     now = time.monotonic()
-    if not force and now - _last_check < CHECK_S:
+    if not force and _last_check is not None and now - _last_check < CHECK_S:
         return []
     _last_check = now
     since = store.inbox_since()

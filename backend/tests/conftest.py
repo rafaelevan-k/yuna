@@ -64,7 +64,7 @@ def data_dir(tmp_path, monkeypatch):
     from app.services.mail import inbox, reading
 
     reading._listed.clear()
-    inbox._last_check = 0.0
+    inbox.reset_check()
 
     def no_imap(*args, **kwargs):
         raise AssertionError("test mencoba membuka Gmail sungguhan")

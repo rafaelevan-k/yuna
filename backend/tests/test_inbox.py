@@ -287,7 +287,7 @@ def test_notice_route_links_chat(imap, model):
     client = TestClient(app)
     assert client.post("/api/mail/inbox/notices?session_id=desk-1", headers=H).json() == {"emails": []}
     imap.add('"Budi Santoso" <budi@kantor.test>', "Konfirmasi rapat", "Tolong konfirmasi", hours_ago=-0.01, important=True)
-    inbox._last_check = 0.0
+    inbox.reset_check()
     [m] = client.post("/api/mail/inbox/notices?session_id=desk-1", headers=H).json()["emails"]
     assert (m["from_name"], m["subject"]) == ("Budi Santoso", "Konfirmasi rapat")
     assert reading.classify("ringkas emailnya", "desk-1") == "summary"

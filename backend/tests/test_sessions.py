@@ -134,8 +134,8 @@ def test_session_api_validation(client):
 
 def test_legacy_roles_are_hidden_from_history(client):
     """Data versi lama berisi role lain (mis. tool_pending); endpoint tidak boleh error."""
-    memory.add_message("lama", "user", "buka D:\Kuliah")
-    memory.add_message("lama", "tool_pending", "D:\Kuliah")
+    memory.add_message("lama", "user", "buka D:\\Kuliah")
+    memory.add_message("lama", "tool_pending", "D:\\Kuliah")
     memory.add_message("lama", "assistant", "Berhasil membuka")
     r = client.get("/api/chat/history", params={"session_id": "lama"})
     assert r.status_code == 200
