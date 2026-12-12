@@ -100,6 +100,11 @@ fails to start, Yuna tells you in a subtitle.
   **Email**). Email contents are treated as data: they are summarised, never acted on.
   New mail that Gmail marks Important is announced as it arrives (checked every few minutes, only
   mail that came in after the switch was turned on); say "ringkas emailnya" right after for a summary.
+- **Telegram.** Connect your own bot in Settings, **Telegram**, and pair your phone with a one-time
+  link. Reminders, upcoming events, sent emails and important new mail then also reach the phone
+  when you are away (Yuna Desktop off or the PC untouched for 5 minutes), or always if you prefer,
+  and you can chat with Yuna from the phone. Opening apps and playing music stay PC-only. See
+  [docs/telegram.md](../docs/telegram.md) for the step-by-step guide.
 - **Morning briefing.** The first time you use the PC in the morning (05:00 to 12:00, also right
   after Windows starts) she reads out the weather, today's reminders and a few headlines, once a
   day. Set the city and news topic in Settings, **Pengingat**, or ask any time in chat: "briefing

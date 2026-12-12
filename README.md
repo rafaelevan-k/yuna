@@ -43,6 +43,7 @@ along your taskbar and chats in a speech bubble.
 | **Google Calendar** | OAuth (your own Desktop client): events in the briefing, a heads-up before each event, "what's on tomorrow?" and adding events from chat |
 | **Gmail inbox** | Read unread email over IMAP (read-only), summarise it, and draft threaded replies sent after approval; unread mail in the briefing |
 | **Scheduled email** | Yuna drafts an email from chat, you approve it, and the backend sends it from your Gmail (SMTP + App Password) at the set time |
+| **Telegram** | Your own bot sends reminders, upcoming events and important email to your phone when you are away from the PC, and you can chat with Yuna from the phone ([guide](docs/telegram.md)) |
 | **Morning briefing** | Weather, today's reminders and headlines, read aloud by the desktop Yuna once each morning or on request |
 | **Long-term memory** | Asks your nickname on first use and remembers what you tell her across all chats; view, edit or delete it in Settings |
 | **Smart history** | Sessions grouped by date, auto-generated titles, rename and delete |
@@ -184,4 +185,5 @@ plus the web app's lint, tests and build, on GitHub Actions.
 Everything Yuna keeps is stored in `backend/data/` on your PC: chat history, attached files,
 `settings.json` with your API keys, project indexes and cached speech. Voice samples live in
 `backend/assets/voices/`. Both folders are ignored by git, so they are never committed or
-pushed.
+pushed. With the Telegram bot connected, its notifications and chats pass through Telegram's
+servers like any Telegram message.

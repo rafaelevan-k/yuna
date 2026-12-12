@@ -7,6 +7,8 @@ from pydantic import BaseModel, Field
 from app.services.gcal import api, assistant, oauth, store
 from app.services.gcal.store import CalendarError
 
+from app.services.telegram import notify
+
 router = APIRouter(prefix="/calendar", tags=["calendar"])
 
 
@@ -99,6 +101,8 @@ def remove_event(event_id: str = Path(..., pattern=r"^[A-Za-z0-9_]{1,1024}$")):
 def notices():
     """Acara yang segera mulai, masing-masing sekali (diucapkan Yuna Desktop)."""
     try:
-        return {"events": assistant.due_notices()}
+        events = assistant.due_notices()
     except CalendarError:
         return {"events": []}  # offline / token kedaluwarsa: dicoba lagi di putaran berikutnya
+    notify.forward_events(events)
+    return {"events": events}

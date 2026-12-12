@@ -376,6 +376,18 @@ function touched() {
   brain.wake();
 }
 
+// Kehadiran untuk notifikasi Telegram: tanpa kabar ±90 detik = Yuna Desktop tidak menyala
+let presenceAt = 0;
+function reportPresence(idleSecs) {
+  if (!backendReady || performance.now() - presenceAt < 30_000) return;
+  presenceAt = performance.now();
+  fetch(`${API_BASE}/api/telegram/presence`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ idle_secs: Math.max(0, Math.round(idleSecs ?? 0)) }),
+  }).catch(() => {});
+}
+
 async function sense() {
   try {
     const s = await desktop.surroundings(brain.perch?.id);
@@ -390,6 +402,7 @@ async function sense() {
     const wasSleeping = brain.sleeping;
     brain.sense({ ledge: s.ledge, perchRect: s.perch, sleepy, music: s.music });
     maybeBrief(s.idleSecs);
+    reportPresence(s.idleSecs);
     if (brain.sleeping && !wasSleeping) sleptAt = performance.now();
     // Bangun setelah tidur cukup lama: menguap dulu
     if (wasSleeping && !brain.sleeping && performance.now() - sleptAt > 5 * 60_000 && !chat.busy && !chat.visible) {

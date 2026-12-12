@@ -41,6 +41,7 @@
         <a href="#remind">Pengingat</a>
         <a href="#calendar">Kalender</a>
         <a href="#mail">Email</a>
+        <a href="#telegram">Telegram</a>
         <a href="#memory">Memori</a>
         <a href="#ai">Otak AI</a>
         <a href="#system">Sistem</a>
@@ -440,6 +441,90 @@
                 <p class="status" id="mail-status" role="status"></p>
               </div>
             </form>
+          </div>
+        </div>
+      </section>
+
+      <section id="telegram" aria-labelledby="h-telegram">
+        <h2 id="h-telegram">Telegram</h2>
+        <p class="lead">
+          Hubungkan bot Telegram pribadimu supaya pengingat, acara kalender, dan email penting juga sampai ke HP saat
+          kamu tidak di depan PC. Kamu juga bisa chat dengan Yuna dari HP.
+        </p>
+        <div class="card padded">
+          <div class="notice" id="telegram-offline" hidden>
+            <p>Backend Yuna belum bisa dihubungi, jadi pengaturan Telegram belum bisa dimuat.</p>
+            <button type="button" id="telegram-retry" class="secondary">Coba lagi</button>
+          </div>
+          <div id="telegram-panel" hidden>
+            <form id="telegram-token-form" novalidate>
+              <details class="calendar-steps" id="telegram-steps">
+                <summary>Cara membuat bot (sekali saja, gratis)</summary>
+                <ol>
+                  <li>Di Telegram, buka <strong>@BotFather</strong> lalu kirim <code>/newbot</code>.</li>
+                  <li>Beri nama (mis. "Yuna") dan username yang berakhiran <code>bot</code> (mis. <code>YunaRevsBot</code>).</li>
+                  <li>BotFather membalas dengan <strong>token</strong> seperti <code>123456789:AAH…</code>. Salin ke sini lalu tekan Simpan.</li>
+                </ol>
+                <p class="hint">Panduan lengkap ada di <code>docs/telegram.md</code>.</p>
+              </details>
+              <div class="field">
+                <label for="telegram-token">Token bot</label>
+                <input id="telegram-token" type="password" maxlength="100" autocomplete="off" spellcheck="false" placeholder="123456789:AAH…" />
+              </div>
+              <div class="actions">
+                <button type="submit" id="telegram-save" class="primary">Simpan</button>
+                <p class="status" id="telegram-token-status" role="status"></p>
+              </div>
+            </form>
+
+            <div id="telegram-bot" hidden>
+              <p class="calendar-account">Bot: <strong id="telegram-bot-name"></strong></p>
+
+              <div id="telegram-pair" hidden>
+                <h3>Pasangkan HP</h3>
+                <p class="hint">
+                  Tekan tombol di bawah, lalu buka link-nya di HP (atau kirim pesannya ke bot). Link berlaku 10 menit
+                  dan hanya bisa dipakai sekali, jadi orang lain yang menemukan bot-mu tidak bisa ikut memakainya.
+                </p>
+                <div class="actions">
+                  <button type="button" id="telegram-pair-btn" class="primary">Buat link pemasangan</button>
+                </div>
+                <div id="telegram-pair-info" class="telegram-pair" hidden>
+                  <p>Buka link ini di HP:</p>
+                  <p><a id="telegram-link" href="#" target="_blank" rel="noopener"></a></p>
+                  <p class="hint">Atau di chat dengan <strong id="telegram-bot-name2"></strong>, kirim: <code id="telegram-start"></code></p>
+                  <div class="actions">
+                    <button type="button" id="telegram-copy" class="secondary">Salin link</button>
+                    <p class="status" id="telegram-pair-status" role="status">Menunggu pesan dari HP…</p>
+                  </div>
+                </div>
+              </div>
+
+              <div id="telegram-paired" hidden>
+                <p>HP tersambung: <strong id="telegram-chat-name"></strong></p>
+                <div class="field">
+                  <label for="telegram-mode">Kirim notifikasi ke HP</label>
+                  <select id="telegram-mode">
+                    <option value="away">Saat aku tidak di depan PC</option>
+                    <option value="always">Selalu</option>
+                    <option value="off">Jangan</option>
+                  </select>
+                  <p class="hint">
+                    "Tidak di depan PC" artinya Yuna Desktop tidak menyala, atau PC tidak disentuh 5 menit. Chat dari HP
+                    tetap berfungsi apa pun pilihannya.
+                  </p>
+                </div>
+                <div class="actions">
+                  <button type="button" id="telegram-test" class="secondary">Kirim pesan uji</button>
+                  <button type="button" id="telegram-unpair" class="secondary">Lepaskan HP</button>
+                </div>
+              </div>
+
+              <div class="actions">
+                <button type="button" id="telegram-disconnect" class="secondary">Hapus bot</button>
+                <p class="status" id="telegram-status" role="status"></p>
+              </div>
+            </div>
           </div>
         </div>
       </section>

@@ -6,6 +6,7 @@ from pydantic import BaseModel, Field
 
 from app.services.mail import inbox, reading, sender, store
 from app.services.mail.store import MailError
+from app.services.telegram import notify
 
 router = APIRouter(prefix="/mail", tags=["mail"])
 EmailId = Path(..., pattern=r"^[0-9a-f]{32}$")
@@ -88,7 +89,9 @@ def inbox_notices(session_id: str | None = Query(None, max_length=100, pattern=r
         return {"emails": []}  # offline / App Password salah: dicoba lagi nanti
     if found and session_id:
         reading.remember_listing(session_id, [m.uid for m in found])
-    return {"emails": [m.public() for m in found]}
+    emails = [m.public() for m in found]
+    notify.forward_inbox(emails, [m.uid for m in found])
+    return {"emails": emails}
 
 
 @router.get("/emails")
@@ -141,4 +144,6 @@ def remove_email(email_id: str = EmailId):
 @router.post("/notices")
 def claim_notices():
     """Email yang baru terkirim / gagal / terlewat, masing-masing sekali (dikabarkan Yuna Desktop)."""
-    return {"emails": store.claim_notices()}
+    items = store.claim_notices()
+    notify.forward_mail(items)
+    return {"emails": items}

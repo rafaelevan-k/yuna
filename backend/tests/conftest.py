@@ -85,6 +85,18 @@ def data_dir(tmp_path, monkeypatch):
     monkeypatch.setattr(gcal_oauth, "_token_request", no_google)
     monkeypatch.setattr(gcal_oauth.webbrowser, "open", lambda url: True)
     monkeypatch.setattr(gcal_oauth, "_revoke", no_google)
+
+    # Telegram: tidak pernah dihubungi sungguhan, tidak ada thread bot, kirim langsung (tanpa thread)
+    from app.services.telegram import bot as tg_bot, notify as tg_notify, store as tg_store
+
+    def no_telegram(*a, **k):
+        raise AssertionError("test mencoba menghubungi Telegram sungguhan")
+
+    monkeypatch.setattr(tg_bot, "_call", no_telegram)
+    monkeypatch.setattr(tg_bot, "start", lambda: None)
+    monkeypatch.setattr(tg_notify, "_spawn", lambda fn: fn())
+    tg_notify._presence.update(seen=0.0, idle=0)
+    tg_store.clear_pairing()
     gcal_api.clear_cache()
     gcal_assistant._undo.clear()
     gcal_oauth.stop()

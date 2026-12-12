@@ -4,6 +4,7 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, Path
 from pydantic import BaseModel, Field
 
+from app.services.telegram import notify
 from app.services.reminders import ReminderError, add_reminder, claim_due, delete_reminder, list_reminders
 
 router = APIRouter(prefix="/reminders", tags=["reminders"])
@@ -35,7 +36,9 @@ def create_reminder(body: NewReminder):
 @router.post("/claim")
 def due_reminders():
     """Pengingat yang sudah waktunya. Masing-masing hanya dikembalikan sekali (dipakai Yuna Desktop)."""
-    return {"reminders": claim_due()}
+    items = claim_due()
+    notify.forward_reminders(items)  # juga ke HP kalau kamu tidak di depan PC
+    return {"reminders": items}
 
 
 @router.delete("/{reminder_id}", status_code=204)

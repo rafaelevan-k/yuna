@@ -425,6 +425,143 @@ addEventListener("focus", loadReminders);
 setInterval(() => document.visibilityState === "visible" && loadReminders(), 30_000);
 
 // ------------------------------------------------------------------ kalender
+/** Bot Telegram (backend: /api/telegram): notifikasi ke HP dan chat dari HP. */
+let telegramPoll = null;
+
+async function loadTelegram() {
+  let status;
+  try {
+    status = await api("/api/telegram");
+  } catch {
+    $("telegram-offline").hidden = false;
+    $("telegram-panel").hidden = true;
+    return null;
+  }
+  $("telegram-offline").hidden = true;
+  $("telegram-panel").hidden = false;
+  $("telegram-token").placeholder = status.token_set ? "Tersimpan (isi untuk mengganti)" : "123456789:AAH…";
+  $("telegram-steps").open = !status.token_set;
+  $("telegram-bot").hidden = !status.token_set;
+  const bot = status.bot_username ? `@${status.bot_username}` : "";
+  $("telegram-bot-name").textContent = bot;
+  $("telegram-bot-name2").textContent = bot;
+  $("telegram-pair").hidden = status.paired;
+  $("telegram-paired").hidden = !status.paired;
+  if (status.paired) {
+    $("telegram-chat-name").textContent = status.chat_name || "tersambung";
+    $("telegram-mode").value = status.mode;
+    $("telegram-pair-info").hidden = true;
+  }
+  return status;
+}
+
+function stopTelegramPoll() {
+  clearInterval(telegramPoll);
+  telegramPoll = null;
+}
+
+$("telegram-retry").addEventListener("click", loadTelegram);
+
+$("telegram-token-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const token = $("telegram-token").value.trim();
+  if (!token) {
+    $("telegram-token").focus();
+    return setStatus($("telegram-token-status"), "Tempel token dari @BotFather dulu.", true);
+  }
+  $("telegram-save").disabled = true;
+  setStatus($("telegram-token-status"), "Mengecek token ke Telegram…");
+  try {
+    const status = await api("/api/telegram/token", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    $("telegram-token").value = "";
+    setStatus($("telegram-token-status"), `Bot @${status.bot_username} tersimpan. Sekarang pasangkan HP-mu.`);
+    await loadTelegram();
+  } catch (err) {
+    setStatus($("telegram-token-status"), mailError(err), true);
+  } finally {
+    $("telegram-save").disabled = false;
+  }
+});
+
+$("telegram-pair-btn").addEventListener("click", async () => {
+  try {
+    const { link, expires_in } = await api("/api/telegram/pair", { method: "POST" });
+    $("telegram-link").href = link;
+    $("telegram-link").textContent = link;
+    $("telegram-start").textContent = `/start ${new URL(link).searchParams.get("start")}`;
+    $("telegram-pair-info").hidden = false;
+    setStatus($("telegram-pair-status"), "Menunggu pesan dari HP…");
+    stopTelegramPoll();
+    const until = Date.now() + expires_in * 1000;
+    telegramPoll = setInterval(async () => {
+      const status = await loadTelegram().catch(() => null);
+      if (status?.paired) {
+        stopTelegramPoll();
+        setStatus($("telegram-status"), "HP tersambung! Yuna sudah mengirim salam ke Telegram-mu.");
+      } else if (Date.now() > until) {
+        stopTelegramPoll();
+        setStatus($("telegram-pair-status"), "Link sudah kedaluwarsa. Buat link baru.", true);
+      }
+    }, 2000);
+  } catch (err) {
+    setStatus($("telegram-status"), mailError(err), true);
+  }
+});
+
+$("telegram-copy").addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText($("telegram-link").href);
+    setStatus($("telegram-pair-status"), "Link tersalin. Kirim ke HP-mu, lalu buka di sana.");
+  } catch {
+    setStatus($("telegram-pair-status"), "Gagal menyalin. Salin link-nya manual.", true);
+  }
+});
+
+$("telegram-mode").addEventListener("change", async (e) => {
+  try {
+    await api("/api/telegram/mode", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ mode: e.target.value }),
+    });
+    setStatus($("telegram-status"), "Tersimpan.");
+  } catch (err) {
+    setStatus($("telegram-status"), mailError(err), true);
+    loadTelegram();
+  }
+});
+
+$("telegram-test").addEventListener("click", async () => {
+  $("telegram-test").disabled = true;
+  try {
+    await api("/api/telegram/test", { method: "POST" });
+    setStatus($("telegram-status"), "Pesan uji terkirim. Cek Telegram di HP-mu.");
+  } catch (err) {
+    setStatus($("telegram-status"), mailError(err), true);
+  } finally {
+    $("telegram-test").disabled = false;
+  }
+});
+
+$("telegram-unpair").addEventListener("click", async () => {
+  if (!confirm("Lepaskan HP? Notifikasi dan chat dari HP berhenti sampai kamu memasangkannya lagi.")) return;
+  await api("/api/telegram/pairing", { method: "DELETE" }).catch((err) => setStatus($("telegram-status"), mailError(err), true));
+  setStatus($("telegram-status"), "HP dilepaskan.");
+  loadTelegram();
+});
+
+$("telegram-disconnect").addEventListener("click", async () => {
+  if (!confirm("Hapus bot dari Yuna? Token dan HP yang terpasang ikut dihapus dari komputer ini.")) return;
+  stopTelegramPoll();
+  await api("/api/telegram", { method: "DELETE" }).catch((err) => setStatus($("telegram-status"), mailError(err), true));
+  setStatus($("telegram-token-status"), "Bot dihapus dari Yuna. Kamu bisa menghapus bot-nya di @BotFather dengan /deletebot.");
+  loadTelegram();
+});
+
 /** Google Calendar (backend: /api/calendar). Login lewat browser; halaman ini memantau statusnya. */
 let calendarAuthUrl = "";
 let calendarPoll = null;
@@ -1078,6 +1215,7 @@ tauri?.listen("backend", ({ payload }) => {
     loadMemory();
     loadMail();
     loadCalendar();
+    loadTelegram();
   } else finishRestart("error", `Backend gagal dinyalakan lagi: ${payload}`);
 });
 
@@ -1293,3 +1431,4 @@ loadReminders();
 loadMemory();
 loadMail();
 loadCalendar();
+loadTelegram();

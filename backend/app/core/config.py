@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     smtp_port: int = 465
     imap_host: str = "imap.gmail.com"
     imap_port: int = 993
+    # Bot Telegram: notifikasi ke HP dan chat dari HP (butuh token bot di Pengaturan)
+    telegram_bot: bool = True
 
     # Origin tambahan (mis. domain Vercel), dipisah koma
     allowed_origins: str = ""
@@ -95,6 +97,10 @@ class Settings(BaseSettings):
     @property
     def calendar_path(self) -> Path:
         return self.data_dir / "calendar.json"
+
+    @property
+    def telegram_path(self) -> Path:
+        return self.data_dir / "telegram.json"
 
     @property
     def settings_path(self) -> Path:

@@ -976,3 +976,17 @@ input#fact-text,
   gap: 4px;
   color: var(--muted);
 }
+
+#telegram-bot {
+  margin-top: 16px;
+}
+.telegram-pair {
+  margin-top: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--surface-2, rgba(127, 127, 127, 0.08));
+}
+.telegram-pair p {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
